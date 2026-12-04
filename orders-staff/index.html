@@ -106,7 +106,7 @@ input:focus,button:focus-visible,select:focus{outline:2px solid var(--acc);outli
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="../orders-config.js"></script>
+<script src="../orders-config.js?v=2"></script>
 <script>
 {
 const APP_ROLE='staff';
@@ -315,7 +315,7 @@ canEdit=true;render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 (async()=>{
   if(!window.FIREBASE_CONFIG||!window.firebase){app.innerHTML=`<div class="lock"><h1>${T(APP_ROLE==='admin'?'appA':'appS')}</h1><p>${T('noFb')}</p></div>`;return}
-  try{firebase.initializeApp(window.FIREBASE_CONFIG);const cred=await firebase.auth().signInAnonymously();me=cred.user&&cred.user.uid}catch(e){ready=true;render();toast(T('offline'));return}
+  try{firebase.initializeApp(window.FIREBASE_CONFIG);const cred=await firebase.auth().signInAnonymously();me=cred.user&&cred.user.uid}catch(e){app.innerHTML=`<div class="lock"><h1>${T(APP_ROLE==='admin'?'appA':'appS')}</h1><p>${T('offline')}</p><p class="note" dir="ltr">${esc((e&&(e.code||e.message))||'error')}</p><button class="btn" onclick="location.reload()">↻</button></div>`;return}
   db=firebase.firestore();
   try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
   const t=setTimeout(()=>{if(!ready){ready=true;render();toast(T('offline'))}},10000);
