@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>إدارة الطلبات</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#8e2a4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="إدارة الطلبات">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a very simple order app for kitchen and bar staff
+   IDEA a keypad lock, then the order pad: each item with a quantity stepper and its fixed unit
+   PICTURE the list itself, large rows, requested rows lit
+   COLOUR white ground, black ink, kitchen green, bar wine, red for requested, blue ordered
+   TYPE IBM Plex Sans Arabic (covers Latin too)
+   LAYOUT one column, max 720px, same on phone and laptop */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#141414,#f1efec);--mute:light-dark(#6b6862,#a19d97);--line:light-dark(#e4e1dc,#2c2a28);--panel:light-dark(#f4f2ef,#1c1b1a);--req:light-dark(#c8371e,#ff6b52);--reqbg:light-dark(#fdf0ed,#2a1714);--ord:light-dark(#2d5fa8,#7aa7ee);--k:light-dark(#2f7d4f,#5fc58a);--b:light-dark(#8e2a4a,#e07a9c);--acc:var(--k)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body.bar{--acc:var(--b)}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip;margin:0}
+.wrap{max-width:720px;margin:0 auto;padding-block:20px 60px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:3px solid var(--ink);margin-bottom:16px}
+h1{font-size:30px;line-height:1.1;margin:0}
+h1 small{display:block;font-size:14px;font-weight:500;color:var(--mute);margin-top:4px}
+.hr{display:flex;align-items:center;gap:4px}
+.link{border:0;background:none;color:var(--mute);font:inherit;font-size:15px;cursor:pointer;padding:8px;min-height:44px;text-decoration:underline}
+select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:44px;width:100%}
+header select,.lock select{width:auto;font-size:15px;min-height:40px}
+.badge{background:var(--req);color:#fff;border-radius:999px;padding:0 9px;font-size:14px;margin-inline-start:4px}
+button{font:inherit;cursor:pointer}
+.big2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.big2 button{border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:12px;font-weight:700;font-size:18px;min-height:54px}
+.big2 button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.big2.f button{min-height:46px;font-size:16px}
+.big2.f button[aria-pressed=true]{background:var(--ink);border-color:var(--ink)}
+.n{font-size:13px;margin-inline-start:4px;opacity:.85}
+.lock{max-width:340px;margin:6vh auto 0;text-align:center}
+.lock h1{font-size:36px}
+.lock p{color:var(--mute);margin:8px 0 20px}
+.dots{display:flex;justify-content:center;gap:14px;margin:18px 0}
+.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink)}
+.dots i.on{background:var(--ink)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;direction:ltr}
+.pad button{border:1.5px solid var(--line);background:var(--panel);color:var(--ink);border-radius:14px;font-size:26px;font-weight:700;min-height:64px}
+.err{color:var(--req);min-height:1.5em;font-weight:700}
+.shake{animation:sh .3s}
+@keyframes sh{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+@media(prefers-reduced-motion:reduce){.shake{animation:none}}
+.list{list-style:none;margin:0;padding:0}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 10px;border-bottom:1px solid var(--line);border-radius:10px}
+.item.on{background:var(--reqbg)}
+.item b{font-size:19px;overflow-wrap:anywhere}
+.item .tag{display:block;font-size:13px;font-weight:700;color:var(--req)}
+.item .tag.o{color:var(--ord)}
+.qty{display:flex;align-items:center;gap:6px}
+.step{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);direction:ltr}
+.step button{width:46px;height:50px;border:0;background:none;color:var(--ink);font-size:24px;font-weight:700}
+.step input{width:3.6em;height:50px;border:0;border-inline:1.5px solid var(--line);border-radius:0;text-align:center;font-size:20px;font-weight:700;padding:0;font-variant-numeric:tabular-nums}
+.u{min-width:3.2em;font-weight:700;color:var(--mute);font-size:16px}
+.pill{font-size:13px;font-weight:700;border-radius:999px;padding:1px 9px;color:#fff;white-space:nowrap;background:var(--req)}
+.pill.ordered{background:var(--ord)}
+.al{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.al .q{font-size:20px;font-weight:700;white-space:nowrap}
+.al .meta{font-size:14px;color:var(--mute)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;grid-column:1/-1}
+.btn{border:0;background:var(--acc);color:var(--bg);border-radius:10px;padding:10px 16px;font-weight:700;min-height:46px;white-space:nowrap}
+.btn.g{background:none;color:var(--ink);border:1.5px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:default}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.tabs button{border:0;background:none;color:var(--mute);padding:10px 14px;font-size:17px;border-bottom:3px solid transparent;white-space:nowrap;min-height:46px}
+.tabs button[aria-pressed=true]{color:var(--ink);font-weight:700;border-color:var(--ink)}
+form.add{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px;background:var(--panel);padding:12px;border-radius:12px;margin-bottom:8px}
+form.add .btn{grid-column:1/-1}
+label{font-size:13px;color:var(--mute);display:grid;gap:3px}
+input{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-height:46px}
+input:focus,button:focus-visible,select:focus{outline:2px solid var(--acc);outline-offset:1px}
+.erow{display:grid;grid-template-columns:minmax(0,1fr) 8em auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.erow b{overflow-wrap:anywhere}
+.del{border:0;background:none;color:var(--mute);font-size:15px;padding:8px;min-height:44px}
+.del.sure{color:var(--req);font-weight:700}
+@media(max-width:420px){.erow{grid-template-columns:1fr auto}.erow b{grid-column:1/-1}.item{grid-template-columns:1fr}.qty{justify-content:flex-end}}
+.empty{padding:28px 16px;text-align:center;border:1.5px dashed var(--line);border-radius:12px;color:var(--mute)}
+.empty b{display:block;color:var(--ink);font-size:18px}
+.note{font-size:14px;color:var(--mute);margin:6px 0}
+.codes{display:grid;gap:12px;background:var(--panel);padding:14px;border-radius:12px;text-align:start}
+[hidden]{display:none!important}
+:root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.backup{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.toast{position:fixed;inset-inline:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));margin:0 auto;width:min(92vw,420px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:700;z-index:5}
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <div id="app"><p class="note">…</p></div>
+  <div class="toast" id="toast" hidden></div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="../orders-config.js"></script>
+<script>
+{
+const APP_ROLE='admin';
+const $=id=>document.getElementById(id);
+const app=$('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const LANGS={ar:'العربية',fr:'Français',en:'English'};
+const devLang=(navigator.languages||[navigator.language||'en']).map(l=>String(l).slice(0,2).toLowerCase()).find(l=>LANGS[l])||'en';
+let lang=ls.get('inv-lang',null)||devLang;
+
+const UNITS={kg:{ar:'كيلو',fr:'kg',en:'kg'},pc:{ar:'حبة',fr:'pièce',en:'piece'},g:{ar:'غرام',fr:'g',en:'g'},l:{ar:'لتر',fr:'litre',en:'litre'},box:{ar:'علبة',fr:'boîte',en:'box'},carton:{ar:'كرتونة',fr:'carton',en:'carton'},bunch:{ar:'ربطة',fr:'botte',en:'bunch'},bag:{ar:'كيس',fr:'sac',en:'bag'},bottle:{ar:'قنينة',fr:'bouteille',en:'bottle'},crate:{ar:'صندوق',fr:'cagette',en:'crate'}};
+const TX={
+ar:{appS:'طلبات الموظفين',appA:'إدارة الطلبات',noFb:'التطبيق لسا مش مربوط بقاعدة البيانات.',nameIn:'الاسم بـ',optional:'اختياري',backupT:'نسخة احتياطية',backupNote:'البيانات محفوظة أونلاين ومشتركة بين التطبيقين. فيك تنزّل نسخة للأرشيف.',exportB:'نزّل نسخة احتياطية',importB:'استرجع من نسخة',restored:'انسترجعت البيانات',badFile:'الملف مش صحيح',app:'جرد المطعم',admin:'الإدارة',staff:'الموظف',logout:'خروج',kitchen:'المطبخ',bar:'البار',daily:'طلبات يومية',monthly:'طلبات شهرية',d:'يومي',m:'شهري',reqd:'مطلوب',requested:'مطلوب',ordered:'انطلب',waiting:'انطلب، بانتظار الوصول',noItems:'ما في أصناف هون لسا',adminAdds:'الإدارة بتضيف الأصناف.',staffNote:'اكتب الكمية اللي بدك ياها. صفر يعني ما بدك شي.',alerts:'الطلبات',items:'الأصناف',order:'الطلبية',codes:'الأكواد',alertsNote:'الكميات اللي طلبها الموظفين، من المطبخ والبار.',didOrder:'تم الطلب',arrived:'وصل',noAlerts:'ما في طلبات',allGood:'ما حدا طلب شي.',name:'اسم الصنف',namePh:'مثلاً: طماطم',unit:'الوحدة',add:'+ أضف صنف',itemNote:'إذا كتبت الاسم بلغات ثانية، كل جهاز بيعرضه بلغته.',sure:'متأكد؟',del:'حذف',addFirst:'أضف أول صنف هون.',nothing:'ما في طلبات',inList:'بهاي القائمة.',copy:'انسخ الطلبية',copied:'انتسخت الطلبية',copyFail:'ما زبط النسخ',orderOf:'طلبية',newAdmin:'كود الإدارة الجديد',newStaff:'كود الموظفين الجديد',keep:'اتركه فاضي إذا ما بدك تغيّره',save:'حفظ',saved:'انحفظت الأكواد',ownerOnly:'تغيير الأكواد بس لصاحب التطبيق.',enterCode:'أدخل الكود',wrong:'الكود غلط',welcome:'أهلاً',firstTime:'أول مرة: حطّ كود للإدارة وكود للموظفين (4 أرقام أو أكثر).',adminCode:'كود الإدارة',staffCode:'كود الموظفين',saveCodes:'حفظ الأكواد',needBoth:'لازم الكودين',differ:'لازم يكون الكودين مختلفين',noCodes:'الإدارة لسا ما حطّت الأكواد. اطلب من المدير يفتح التطبيق أول مرة.',exists:'الصنف موجود أصلاً',noPerm:'ما عندك صلاحية لهذا التعديل',notSaved:'ما انحفظ، جرّب مرة ثانية',offline:'ما قدرنا نوصل للبيانات، تأكد من الإنترنت',lost:'انقطع الاتصال، حدّث الصفحة',translating:'جارِ الترجمة…',translateMissing:'ترجم الأصناف الناقصة',trFail:'ما زبطت الترجمة، انحفظ الصنف بلغته الأصلية',now:'هلق',minAgo:n=>`قبل ${n} دقيقة`,hAgo:n=>`قبل ${n} ساعة`,language:'اللغة',sent:'انبعت الطلب'},
+fr:{appS:'Commandes équipe',appA:'Gestion des commandes',noFb:'L’application n’est pas encore reliée à la base de données.',nameIn:'Nom en',optional:'facultatif',backupT:'Sauvegarde',backupNote:'Les données sont en ligne et partagées entre les deux applis. Vous pouvez en télécharger une copie.',exportB:'Télécharger une sauvegarde',importB:'Restaurer',restored:'Données restaurées',badFile:'Fichier invalide',app:'Inventaire du restaurant',admin:'Direction',staff:'Employé',logout:'Sortir',kitchen:'Cuisine',bar:'Bar',daily:'Commandes du jour',monthly:'Commandes du mois',d:'quotidien',m:'mensuel',reqd:'demandé',requested:'Demandé',ordered:'Commandé',waiting:'Commandé, en attente de livraison',noItems:'Aucun article ici pour l’instant',adminAdds:'La direction ajoute les articles.',staffNote:'Indiquez la quantité voulue. Zéro = rien.',alerts:'Demandes',items:'Articles',order:'Commande',codes:'Codes',alertsNote:'Quantités demandées par l’équipe, cuisine et bar.',didOrder:'Commandé',arrived:'Livré',noAlerts:'Aucune demande',allGood:'Personne n’a rien demandé.',name:'Nom de l’article',namePh:'ex. tomates',unit:'Unité',add:'+ Ajouter un article',itemNote:'Si vous ajoutez le nom dans d’autres langues, chaque appareil l’affiche dans sa langue.',sure:'Sûr ?',del:'Supprimer',addFirst:'Ajoutez le premier article ici.',nothing:'Aucune demande',inList:'dans cette liste.',copy:'Copier la commande',copied:'Commande copiée',copyFail:'Copie impossible',orderOf:'Commande',newAdmin:'Nouveau code direction',newStaff:'Nouveau code employés',keep:'Laisser vide pour ne pas changer',save:'Enregistrer',saved:'Codes enregistrés',ownerOnly:'Seul le propriétaire peut changer les codes.',enterCode:'Entrez le code',wrong:'Code incorrect',welcome:'Bienvenue',firstTime:'Première fois : choisissez un code direction et un code employés (4 chiffres ou plus).',adminCode:'Code direction',staffCode:'Code employés',saveCodes:'Enregistrer les codes',needBoth:'Les deux codes sont requis',differ:'Les deux codes doivent être différents',noCodes:'La direction n’a pas encore défini les codes. Demandez au responsable d’ouvrir l’application une première fois.',exists:'Cet article existe déjà',noPerm:'Vous n’avez pas le droit de modifier ceci',notSaved:'Non enregistré, réessayez',offline:'Données inaccessibles, vérifiez Internet',lost:'Connexion perdue, actualisez la page',translating:'Traduction…',translateMissing:'Traduire les articles manquants',trFail:'Traduction impossible, article gardé dans sa langue d’origine',now:'à l’instant',minAgo:n=>`il y a ${n} min`,hAgo:n=>`il y a ${n} h`,language:'Langue',sent:'Demande envoyée'},
+en:{appS:'Staff orders',appA:'Order management',noFb:'The app is not connected to the database yet.',nameIn:'Name in',optional:'optional',backupT:'Backup',backupNote:'Data is online and shared between both apps. You can download a copy.',exportB:'Download backup',importB:'Restore backup',restored:'Data restored',badFile:'Invalid file',app:'Restaurant stock',admin:'Management',staff:'Staff',logout:'Log out',kitchen:'Kitchen',bar:'Bar',daily:'Daily orders',monthly:'Monthly orders',d:'daily',m:'monthly',reqd:'requested',requested:'Requested',ordered:'Ordered',waiting:'Ordered, waiting for delivery',noItems:'No items here yet',adminAdds:'Management adds the items.',staffNote:'Enter the quantity you need. Zero = nothing.',alerts:'Requests',items:'Items',order:'Order',codes:'Codes',alertsNote:'Quantities requested by staff, kitchen and bar.',didOrder:'Ordered',arrived:'Arrived',noAlerts:'No requests',allGood:'Nobody has asked for anything.',name:'Item name',namePh:'e.g. tomatoes',unit:'Unit',add:'+ Add item',itemNote:'If you add the name in other languages, each device shows it in its own language.',sure:'Sure?',del:'Delete',addFirst:'Add the first item here.',nothing:'No requests',inList:'in this list.',copy:'Copy order',copied:'Order copied',copyFail:'Copy failed',orderOf:'Order',newAdmin:'New management code',newStaff:'New staff code',keep:'Leave empty to keep',save:'Save',saved:'Codes saved',ownerOnly:'Only the app owner can change codes.',enterCode:'Enter code',wrong:'Wrong code',welcome:'Welcome',firstTime:'First time: set a management code and a staff code (4 digits or more).',adminCode:'Management code',staffCode:'Staff code',saveCodes:'Save codes',needBoth:'Both codes are required',differ:'The two codes must be different',noCodes:'Management hasn’t set the codes yet. Ask the manager to open the app first.',exists:'This item already exists',noPerm:'You can’t make this change',notSaved:'Not saved, try again',offline:'Can’t reach the data, check the internet',lost:'Connection lost, refresh the page',translating:'Translating…',translateMissing:'Translate missing items',trFail:'Translation failed, item kept in its original language',now:'just now',minAgo:n=>`${n} min ago`,hAgo:n=>`${n} h ago`,language:'Language',sent:'Request sent'}};
+const T=k=>(TX[lang]&&TX[lang][k])??TX.en[k];
+const SECN=s=>T(s);
+const FRN=f=>T(f==='daily'?'d':'m');
+const nm=it=>(it.names&&it.names[lang])||it.name;
+const un=it=>UNITS[it.unit]?UNITS[it.unit][lang]:(it.unit||'');
+const needsTr=it=>!it.names||Object.keys(LANGS).some(l=>!it.names[l]);
+function applyLang(){const w=$('wrap');w.dir=lang==='ar'?'rtl':'ltr';w.lang=lang;document.documentElement.lang=lang}
+
+let st={role:ls.get('inv-role-'+APP_ROLE,null),sec:ls.get('inv-sec','kitchen'),freq:'daily',tab:'alerts',entry:'',err:'',setup:{a:'',s:''},busy:false,lastUnit:'kg'};
+let cat=[],stock={},codes=null,db=null,me=null,canEdit=false,ready=false,confirmId=null,loaded=false,samplerP=null;
+const S=id=>stock[id]||{qty:0};
+const Q=id=>{const s=S(id);return s.qty>0?s.qty:0};
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)&&n>=0?Math.round(n*100)/100:0};
+const fmt=n=>Number.isInteger(n)?String(n):String(+n.toFixed(2));
+const ago=t=>{if(!t)return'';const m=Math.round((Date.now()-t)/60000);if(m<1)return T('now');if(m<60)return T('minAgo')(m);const h=Math.round(m/60);if(h<24)return T('hAgo')(h);return new Date(t).toLocaleDateString(lang)};
+
+async function hash(code){
+  const txt='inv-salt-7k2:'+code;
+  try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(txt));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+  catch(e){let h=0;for(const c of txt)h=(h*31+c.charCodeAt(0))|0;return 'f'+h}
+}
+function toast(t){const el=$('toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,4000)}
+
+
+const L={load(){const d=ls.get('inv-local2',{});cat=d.cat||[];stock=d.stock||{};codes=d.codes||null},save(){ls.set('inv-local2',{cat,stock,codes})}};
+async function write(colName,id,body){
+  if(db){try{await db.collection(colName).doc(id).set(body);return true}catch(e){toast(e&&e.code==='invalid_argument'?T('noPerm'):T('notSaved'));return false}}
+  if(colName==='catalog'){const i=cat.findIndex(x=>x.id===id);if(i<0)cat.push({id,...body});else cat[i]={id,...body}}else if(colName==='stock')stock[id]=body;else codes=body;L.save();render();return true;
+}
+async function delStock(id){if(db){try{await db.collection('stock').doc(id).delete()}catch(e){toast(T('notSaved'))}}else{delete stock[id];L.save();render()}}
+async function remove(id){
+  if(db){try{await db.collection('catalog').doc(id).delete();await db.collection('stock').doc(id).delete()}catch(e){toast(T('notSaved'))}}
+  else{cat=cat.filter(x=>x.id!==id);delete stock[id];L.save();render()}
+}
+const catBody=it=>{const b={section:it.section,freq:it.freq,name:it.name,unit:it.unit||''};if(it.names)b.names=it.names;return b};
+// staff quantity: save after a short pause
+const pend={};
+function setQty(id,q){
+  q=num(q);stock[id]={...S(id),qty:q};render();
+  clearTimeout(pend[id]);pend[id]=setTimeout(async()=>{
+    if(q>0){if(await write('stock',id,{qty:q,status:'requested',by:me||'',at:Date.now()}))toast(T('sent'))}
+    else delStock(id);
+  },900);
+}
+
+const view=()=>cat.filter(i=>i.section===st.sec&&i.freq===st.freq).sort((a,b)=>nm(a).localeCompare(nm(b),lang));
+const reqs=()=>cat.filter(i=>Q(i.id)>0);
+const newReqs=()=>cat.filter(i=>Q(i.id)>0&&S(i.id).status!=='ordered');
+
+function langSel(){return `<select id="langSel" aria-label="${T('language')}">${Object.entries(LANGS).map(([k,v])=>`<option value="${k}"${k===lang?' selected':''}>${v}</option>`).join('')}</select>`}
+function render(){
+  const a=document.activeElement,keep=a&&a.matches&&a.matches('input[data-q]')?a.closest('[data-id]')?.dataset.id:null;
+  applyLang();
+  document.body.classList.toggle('bar',st.sec==='bar');
+  if(!ready){app.innerHTML='<p class="note">…</p>';return}
+  if(!codes){app.innerHTML=setupHTML();return}
+  if(!st.role){app.innerHTML=lockHTML();return}
+  app.innerHTML=st.role==='admin'?adminHTML():staffHTML();
+  if(keep){const el=app.querySelector(`[data-id="${CSS.escape(keep)}"] input[data-q]`);if(el){el.focus();try{el.select()}catch(e){}}}
+  const n=newReqs().length;document.title=(st.role==='admin'&&n?`(${n}) `:'')+T('app');
+}
+function setupHTML(){
+  if(APP_ROLE!=='admin'||(db&&!canEdit))return `<div class="lock"><h1>${T('app')}</h1><p>${T('noCodes')}</p>${langSel()}</div>`;
+  return `<div class="lock"><h1>${T('welcome')}</h1><p>${T('firstTime')}</p>
+  <form id="setupForm" class="codes">
+    <label>${T('adminCode')}<input id="c-admin" inputmode="numeric" pattern="[0-9]{4,8}" required value="${esc(st.setup.a)}"></label>
+    <label>${T('staffCode')}<input id="c-staff" inputmode="numeric" pattern="[0-9]{4,8}" required value="${esc(st.setup.s)}"></label>
+    <div class="err">${esc(st.err)}</div>
+    <button class="btn" type="submit">${T('saveCodes')}</button></form><p>${langSel()}</p></div>`;
+}
+function lockHTML(){
+  return `<div class="lock" id="lock"><h1>${T(APP_ROLE==='admin'?'appA':'appS')}</h1><p>${T('enterCode')}</p>
+  <div class="dots">${[0,1,2,3].map(i=>`<i class="${st.entry.length>i?'on':''}"></i>`).join('')}</div>
+  <div class="err">${esc(st.err)}</div>
+  <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button data-k="del" aria-label="⌫">⌫</button><button data-k="0">0</button><button data-k="go" aria-label="OK">✓</button></div>
+  <p style="margin-top:20px">${langSel()}</p></div>`;
+}
+const head=()=>`<header><h1>${T(APP_ROLE==='admin'?'appA':'appS')}<small>${st.role==='admin'?T('admin'):T('staff')}</small></h1><div class="hr">${langSel()}<button class="link" data-act="logout">${T('logout')}</button></div></header>`;
+const secHTML=()=>`<div class="big2">${['kitchen','bar'].map(s=>`<button data-sec="${s}" aria-pressed="${st.sec===s}">${SECN(s)}</button>`).join('')}</div>
+  <div class="big2 f">${['daily','monthly'].map(f=>{const n=cat.filter(i=>i.section===st.sec&&i.freq===f&&Q(i.id)>0).length;return `<button data-freq="${f}" aria-pressed="${st.freq===f}">${T(f)}${n?`<span class="n">(${n} ${T('reqd')})</span>`:''}</button>`}).join('')}</div>`;
+
+function staffHTML(){
+  const v=view();
+  return head()+secHTML()+`<p class="note">${T('staffNote')}</p><ul class="list">${v.length?v.map(it=>{const s=S(it.id),q=Q(it.id);
+    return `<li class="item${q?' on':''}" data-id="${esc(it.id)}"><div><b>${esc(nm(it))}</b>${q?(s.status==='ordered'?`<span class="tag o">${T('waiting')}</span>`:`<span class="tag">${T('requested')}</span>`):''}</div>
+    <div class="qty"><div class="step"><button data-d="-1" aria-label="−">−</button><input data-q type="text" inputmode="decimal" value="${fmt(q)}" aria-label="${esc(nm(it))}"><button data-d="1" aria-label="+">+</button></div><span class="u">${esc(un(it))}</span></div></li>`}).join('')
+    :`<li class="empty"><b>${T('noItems')}</b>${T('adminAdds')}</li>`}</ul>`;
+}
+
+function adminHTML(){
+  const n=newReqs().length;
+  const tabs=`<div class="tabs">${[['alerts',`${T('alerts')}${n?`<span class="badge">${n}</span>`:''}`],['items',T('items')],['order',T('order')],['codes',T('codes')]].map(([k,t])=>`<button data-tab="${k}" aria-pressed="${st.tab===k}">${t}</button>`).join('')}</div>`;
+  let body='';
+  if(st.tab==='alerts'){
+    const al=reqs().sort((a,b)=>(S(a.id).status==='ordered')-(S(b.id).status==='ordered')||(S(b.id).at||0)-(S(a.id).at||0));
+    body=`<p class="note">${T('alertsNote')}</p><ul class="list">${al.length?al.map(it=>{const s=S(it.id);
+      return `<li class="al" data-id="${esc(it.id)}"><div><b>${esc(nm(it))}</b> ${s.status==='ordered'?`<span class="pill ordered">${T('ordered')}</span>`:''}<div class="meta">${SECN(it.section)} · ${FRN(it.freq)} · ${ago(s.at)}</div></div>
+      <span class="q">${fmt(Q(it.id))} ${esc(un(it))}</span>
+      <div class="acts">${s.status!=='ordered'?`<button class="btn g" data-x="ordered">${T('didOrder')}</button>`:''}<button class="btn" data-x="arrived">${T('arrived')}</button></div></li>`}).join('')
+      :`<li class="empty"><b>${T('noAlerts')}</b>${T('allGood')}</li>`}</ul>`;
+  }else if(st.tab==='items'){
+    const v=view();
+    const uopts=sel=>Object.keys(UNITS).map(k=>`<option value="${k}"${k===sel?' selected':''}>${esc(UNITS[k][lang])}</option>`).join('');
+    body=secHTML()+`<form class="add" id="addForm" autocomplete="off">
+      <label>${T('name')}<input id="a-name" required placeholder="${T('namePh')}"></label>
+      <label>${T('unit')}<select id="a-unit">${uopts(st.lastUnit)}</select></label>
+      ${Object.keys(LANGS).map(l=>`<label>${T('nameIn')} ${LANGS[l]} (${T('optional')})<input id="a-n-${l}" dir="${l==='ar'?'rtl':'ltr'}"></label>`).join('')}
+      <button class="btn" type="submit">${T('add')}</button></form>
+      <p class="note">${T('itemNote')}</p>
+      <div>${v.length?v.map(it=>`<div class="erow" data-id="${esc(it.id)}"><b>${esc(nm(it))}</b>
+        <select data-unit aria-label="${T('unit')}">${UNITS[it.unit]?'':`<option value="${esc(it.unit)}" selected>${esc(it.unit)}</option>`}${uopts(it.unit)}</select>
+        <button class="del${confirmId===it.id?' sure':''}" data-del>${confirmId===it.id?T('sure'):T('del')}</button></div>`).join('')
+        :`<div class="empty"><b>${T('noItems')}</b>${T('addFirst')}</div>`}</div>`;
+  }else if(st.tab==='order'){
+    const v=view().filter(i=>Q(i.id)>0);
+    body=secHTML()+`<ul class="list">${v.length?v.map(it=>`<li class="al"><div><b>${esc(nm(it))}</b> ${S(it.id).status==='ordered'?`<span class="pill ordered">${T('ordered')}</span>`:''}</div><span class="q">${fmt(Q(it.id))} ${esc(un(it))}</span></li>`).join(''):`<li class="empty"><b>${T('nothing')}</b>${T('inList')}</li>`}</ul>
+      <p><button class="btn" id="copy" ${v.length?'':'disabled'}>${T('copy')}</button></p>`;
+  }else{
+    body=(db&&!canEdit)?`<p class="note">${T('ownerOnly')}</p>`:`<form id="codesForm" class="codes">
+      <label>${T('newAdmin')}<input id="c-admin" inputmode="numeric" pattern="[0-9]{4,8}" placeholder="${T('keep')}"></label>
+      <label>${T('newStaff')}<input id="c-staff" inputmode="numeric" pattern="[0-9]{4,8}" placeholder="${T('keep')}"></label>
+      <div class="err">${esc(st.err)}</div><button class="btn" type="submit">${T('save')}</button></form>
+      <h2 style="font-size:20px;margin:24px 0 4px">${T('backupT')}</h2><p class="note">${T('backupNote')}</p>
+      <div class="backup"><button class="btn g" id="exportBtn">${T('exportB')}</button></div>`;
+  }
+  return head()+tabs+body;
+}
+
+async function tryCode(){
+  const h=await hash(st.entry);st.entry='';
+  if(APP_ROLE==='admin'&&h===codes.admin)st.role='admin';else if(APP_ROLE==='staff'&&h===codes.staff)st.role='staff';
+  else{st.err=T('wrong');render();const l=$('lock');l&&l.classList.add('shake');return}
+  st.err='';ls.set('inv-role-'+APP_ROLE,st.role);render();
+}
+
+app.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.k){const k=b.dataset.k;st.err='';
+    if(k==='del')st.entry=st.entry.slice(0,-1);else if(k==='go'){if(st.entry.length>=4)return tryCode()}else if(st.entry.length<8)st.entry+=k;
+    render();
+    if(k!=='go'&&k!=='del'&&st.entry.length>=4){const h=await hash(st.entry);if(h===(APP_ROLE==='admin'?codes.admin:codes.staff))tryCode()}return}
+  if(b.dataset.act==='logout'){st.role=null;st.entry='';ls.set('inv-role-'+APP_ROLE,null);render();return}
+  if(b.dataset.sec){st.sec=b.dataset.sec;ls.set('inv-sec',st.sec);confirmId=null;render();return}
+  if(b.dataset.freq){st.freq=b.dataset.freq;confirmId=null;render();return}
+  if(b.dataset.tab){st.tab=b.dataset.tab;st.err='';confirmId=null;render();return}
+  if(b.id==='exportBtn'){const blob=new Blob([JSON.stringify({app:'restaurant-stock',v:1,at:Date.now(),cat,stock,codes},null,1)],{type:'application/json'});const a=document.createElement('a');const d=new Date();a.href=URL.createObjectURL(blob);a.download=`restaurant-backup-${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);return}
+  const row=b.closest('[data-id]');const it=row&&cat.find(i=>i.id===row.dataset.id);
+  if(b.dataset.d&&it){setQty(it.id,Math.max(0,Q(it.id)+(+b.dataset.d)));return}
+  if(b.dataset.x&&it){if(b.dataset.x==='ordered')write('stock',it.id,{...S(it.id),status:'ordered'});else delStock(it.id);return}
+  if(b.hasAttribute('data-del')&&it){if(confirmId===it.id){confirmId=null;remove(it.id)}else{confirmId=it.id;render()}return}
+  if(b.id==='copy'){const v=view().filter(i=>Q(i.id)>0);const d=new Date();
+    const txt=`${T('orderOf')} ${SECN(st.sec)} (${FRN(st.freq)}) ${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}\n`+v.map(i=>`• ${nm(i)}: ${fmt(Q(i.id))} ${un(i)}`).join('\n');
+    try{await navigator.clipboard.writeText(txt);toast(T('copied'))}catch(err){toast(T('copyFail'))}}
+});
+app.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='langSel'){lang=t.value;ls.set('inv-lang',lang===devLang?null:lang);render();return}
+  if(t.id==='a-unit'){st.lastUnit=t.value;return}
+  if(t.id==='importFile'&&t.files&&t.files[0]){t.files[0].text().then(txt=>{const d=JSON.parse(txt);if(d.app!=='restaurant-stock'||!Array.isArray(d.cat))throw 0;cat=d.cat;stock=d.stock||{};codes=d.codes||codes;L.save();toast(T('restored'));render()}).catch(()=>toast(T('badFile')));return}
+  const row=t.closest('[data-id]');const it=row&&cat.find(i=>i.id===row.dataset.id);if(!it)return;
+  if(t.hasAttribute('data-q'))setQty(it.id,t.value);
+  if(t.hasAttribute('data-unit'))write('catalog',it.id,catBody({...it,unit:t.value}));
+});
+app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input[data-q]'))e.target.blur()});
+app.addEventListener('submit',async e=>{
+  e.preventDefault();const f=e.target;
+  if(f.id==='addForm'){const name=$('a-name').value.trim(),unit=$('a-unit').value;if(!name)return;
+    if(view().some(i=>i.name===name||nm(i)===name)){toast(T('exists'));return}
+    st.lastUnit=unit;
+    const names={};for(const l of Object.keys(LANGS)){const v=$('a-n-'+l).value.trim();if(v)names[l]=v}
+    const id='i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    await write('catalog',id,catBody({section:st.sec,freq:st.freq,name,unit,names:Object.keys(names).length?names:undefined}));
+    const n=$('a-name');if(n)n.focus();return}
+  if(f.id==='setupForm'||f.id==='codesForm'){
+    const a=$('c-admin').value.trim(),s=$('c-staff').value.trim();st.setup={a,s};
+    if(f.id==='setupForm'&&(!a||!s)){st.err=T('needBoth');render();return}
+    const next={admin:a?await hash(a):codes.admin,staff:s?await hash(s):codes.staff};
+    if(next.admin===next.staff){st.err=T('differ');render();return}
+    await write('config','codes',next);
+    if(!db)codes=next;
+    st.err='';st.setup={a:'',s:''};
+    if(f.id==='setupForm'){st.role='admin';ls.set('inv-role-'+APP_ROLE,'admin')}else toast(T('saved'));
+    render();
+  }
+});
+setInterval(()=>{if(st.role==='admin'&&st.tab==='alerts')render()},60000);
+render();
+
+canEdit=true;render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+(async()=>{
+  if(!window.FIREBASE_CONFIG||!window.firebase){app.innerHTML=`<div class="lock"><h1>${T(APP_ROLE==='admin'?'appA':'appS')}</h1><p>${T('noFb')}</p></div>`;return}
+  try{firebase.initializeApp(window.FIREBASE_CONFIG);const cred=await firebase.auth().signInAnonymously();me=cred.user&&cred.user.uid}catch(e){ready=true;render();toast(T('offline'));return}
+  db=firebase.firestore();
+  try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+  const t=setTimeout(()=>{if(!ready){ready=true;render();toast(T('offline'))}},10000);
+  const got={c:false,s:false,k:false};
+  const done=m=>{if(got.c&&got.s&&got.k&&!m.fromCache){clearTimeout(t);ready=true;loaded=true}};
+  const fail=()=>{clearTimeout(t);toast(T('lost'))};
+  db.doc('config/codes').onSnapshot(d=>{codes=d.exists?d.data():null;got.k=true;done(d.metadata);render()},fail);
+  db.collection('catalog').onSnapshot(s=>{cat=s.docs.map(d=>({id:d.id,...d.data()}));got.c=true;done(s.metadata);render()},fail);
+  db.collection('stock').onSnapshot(s=>{
+    const was=loaded,next={};for(const d of s.docs){const x=d.data();if(typeof x.qty==='number')next[d.id]=x}
+    for(const id in pend)if(stock[id]&&!next[id]&&stock[id].qty>0)next[id]=stock[id];
+    stock=next;
+    if(was&&APP_ROLE==='admin'&&st.role==='admin')for(const ch of s.docChanges()){const d=ch.doc.data();if(ch.type!=='removed'&&d&&d.by!==me&&d.status==='requested'&&d.qty>0){const it=cat.find(i=>i.id===ch.doc.id);if(it)toast(`🔔 ${nm(it)}: ${fmt(d.qty)} ${un(it)} (${SECN(it.section)})`)}}
+    got.s=true;done(s.metadata);render();
+  },fail);
+})();
+}
+</script>
+</body>
+</html>
