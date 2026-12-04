@@ -1,3 +1,9 @@
 // Firebase settings for the two order apps (staff and management).
-// Paste the firebaseConfig values from the Firebase console here.
-window.FIREBASE_CONFIG = null;
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBSapcIR99a-bE-7-tYm_4uUirDDLLYqYU",
+  authDomain: "restaurant-ordures.firebaseapp.com",
+  projectId: "restaurant-ordures",
+  storageBucket: "restaurant-ordures.firebasestorage.app",
+  messagingSenderId: "252440903933",
+  appId: "1:252440903933:web:1fca0ec03a20cd47c3fe94"
+};
