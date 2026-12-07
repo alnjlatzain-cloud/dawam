@@ -400,7 +400,7 @@ const PRESET=[
 ['kitchen','daily','bunch','بقدونس','Persil','Parsley'],['kitchen','daily','bucket','لبن','Yaourt','Yogurt'],['kitchen','daily','box','ثوم','Ail','Garlic'],
 ['kitchen','daily','jar','مخلل لفت','Navets marinés','Pickled turnips'],['kitchen','daily','bag','رز محمود','Riz Mahmood','Mahmood rice'],['kitchen','daily','halfkg','لبنة','Labneh','Labneh'],
 ['kitchen','daily','pc','رمان','Grenades','Pomegranates'],['kitchen','daily','pc','ملفوف أحمر','Chou rouge','Red cabbage'],['kitchen','daily','pc','شنكليش','Chanklich','Shanklish'],['kitchen','daily','pc','ماسكاربوني','Mascarpone','Mascarpone'],['kitchen','daily','pc','لحمة ستيك','Steak de bœuf','Beef steak'],['kitchen','daily','kg','لحمة مفرومة','Viande hachée','Minced beef'],
-['kitchen','monthly','bag','بصل مجمد','Oignons surgelés','Frozen onions'],['kitchen','monthly','pc','جبنة حلومي','Halloumi','Halloumi']];
+['kitchen','monthly','bag','بصل مجمد','Oignons surgelés','Frozen onions'],['kitchen','monthly','pc','جبنة حلومي','Halloumi','Halloumi'],['kitchen','monthly','pc','كريمة طبخ','Crème de cuisson','Cooking cream']];
 const presetLeft=()=>PRESET.filter(([sec,fr,,ar])=>!cat.some(i=>i.section===sec&&i.freq===fr&&(i.name===ar||(i.names&&i.names.ar===ar))));
 async function addPreset(){const L=presetLeft();let n=0;for(const [section,freq,unit,ar,fr,en] of L){const id='i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);await write('catalog',id,catBody({section,freq,name:ar,unit,names:{ar,fr,en}}));n++}toast(`${T('presetDone')} (${n})`);render()}
 async function tryCode(){
