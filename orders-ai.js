@@ -21,7 +21,8 @@ window.aiTranslate = async function (text, kind) {
   const prompt = `You help a restaurant in France run by Arabic speakers. The text below is ${what}. It may be in Arabic (often Levantine dialect), French or English, and may contain spelling mistakes.
 1. Work out what it means and fix any spelling mistakes, keeping the original language.
 2. Translate it by meaning, not word for word, into Arabic, French and English, using the words a restaurant would really use (for example طماطم -> tomates / tomatoes, بندورة -> tomates / tomatoes). Keep it short, like a line on a stock sheet. Keep numbers and quantities.
-Reply with JSON only: {"fixed":"...","ar":"...","fr":"...","en":"..."}
+3. Pick its category, one of: veg (vegetables, fruit, herbs), meat (meat, chicken, fish), dairy (milk, yogurt, cheese, cream), spices (spices, salt, sauces, condiments), food (other food supplies: bread, rice, flour, sugar, oil, pickles, chocolate), cleaning (cleaning products), other.
+Reply with JSON only: {"fixed":"...","ar":"...","fr":"...","en":"...","cat":"..."}
 Text: ${JSON.stringify(String(text).slice(0, 200))}`;
   const res = await model.generateContent(prompt);
   const raw = res.response.text();
@@ -29,5 +30,6 @@ Text: ${JSON.stringify(String(text).slice(0, 200))}`;
   const clean = v => (typeof v === 'string' ? v.trim().slice(0, 120) : '');
   const out = { fixed: clean(j.fixed) || String(text).trim(), names: {} };
   for (const l of ['ar', 'fr', 'en']) { const v = clean(j[l]); if (v) out.names[l] = v; }
+  if (['veg','meat','dairy','spices','food','cleaning','other'].includes(j.cat)) out.cat = j.cat;
   return out;
 };

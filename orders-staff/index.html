@@ -101,6 +101,7 @@ input:focus,button:focus-visible,select:focus{outline:2px solid var(--acc);outli
 .modal h2{margin:0 0 8px;font-size:22px}
 .modal h3{margin:14px 0 4px;font-size:17px}
 .modal li{margin:3px 0}
+.cath{list-style:none;font-weight:800;font-size:15px;color:var(--acc);border-bottom:2px solid var(--acc);padding:16px 0 4px;margin:0}
 [hidden]{display:none!important}
 :root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 .backup{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
@@ -117,7 +118,7 @@ input:focus,button:focus-visible,select:focus{outline:2px solid var(--acc);outli
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="../orders-config.js?v=3"></script>
-<script type="module" src="../orders-ai.js?v=1"></script>
+<script type="module" src="../orders-ai.js?v=2"></script>
 <script>
 {
 const APP_ROLE='staff';
@@ -168,7 +169,7 @@ async function remove(id){
   if(db){try{await db.collection('catalog').doc(id).delete();await db.collection('stock').doc(id).delete()}catch(e){toast(T('notSaved'))}}
   else{cat=cat.filter(x=>x.id!==id);delete stock[id];L.save();render()}
 }
-const catBody=it=>{const b={section:it.section,freq:it.freq,name:it.name,unit:it.unit||''};if(it.names)b.names=it.names;return b};
+const catBody=it=>{const b={section:it.section,freq:it.freq,name:it.name,unit:it.unit||''};if(it.cat)b.cat=it.cat;if(it.names)b.names=it.names;return b};
 // staff quantity: save after a short pause
 const pend={};
 function setQty(id,q){
@@ -179,7 +180,18 @@ function setQty(id,q){
   },900);
 }
 
-const view=()=>cat.filter(i=>i.section===st.sec&&i.freq===st.freq).sort((a,b)=>nm(a).localeCompare(nm(b),lang));
+const CATS=['veg','meat','dairy','spices','food','cleaning','other'];
+const CATL={veg:{ar:'خضار وفواكه',fr:'Fruits et légumes',en:'Fruit & veg'},meat:{ar:'لحوم ودجاج',fr:'Viandes et volailles',en:'Meat & poultry'},dairy:{ar:'ألبان وأجبان',fr:'Produits laitiers',en:'Dairy & cheese'},spices:{ar:'بهارات وصلصات',fr:'Épices et sauces',en:'Spices & sauces'},food:{ar:'مواد غذائية',fr:'Épicerie',en:'Food supplies'},cleaning:{ar:'منظفات',fr:'Produits d’entretien',en:'Cleaning'},other:{ar:'أخرى',fr:'Autres',en:'Other'}};
+const CATN=k=>(CATL[k]||CATL.other)[lang]||CATL.other.en;
+const CAT_GUESS={'طماطم':'veg','خيار':'veg','باذنجان':'veg','جزر':'veg','خس':'veg','فليفلة حمرا':'veg','فليفلة خضرا':'veg','بطاطا':'veg','بصل':'veg','بقدونس':'veg','ثوم':'veg','رمان':'veg','ملفوف أحمر':'veg','بصل مجمد':'veg','بندورة':'veg','ليمون':'veg',
+'لحمة ستيك':'meat','لحمة مفرومة':'meat','دجاج شاورما':'meat','دجاج شيش':'meat','لحمة شاورما':'meat',
+'لبن':'dairy','لبنة':'dairy','شنكليش':'dairy','ماسكاربوني':'dairy','جبنة حلومي':'dairy','كريمة طبخ':'dairy','كريمة حلويات':'dairy','جبنة بارميزان':'dairy',
+'هريسة':'spices','ملح':'spices',
+'خبز تورتيلا':'food','خبز سوري':'food','مخلل لفت':'food','رز محمود':'food','سكر (كيس 10 كيلو)':'food','سكر':'food','زيت زيتون':'food','طحين':'food','شوكولا':'food',
+'سائل جلي للجلاية':'cleaning','خل أبيض':'cleaning','منظف أفران':'cleaning','سائل شطف للجلاية':'cleaning','سائل جلي يدوي':'cleaning'};
+const catOf=it=>it.cat||CAT_GUESS[it.name]||(it.names&&CAT_GUESS[it.names.ar])||'other';
+const groupBy=v=>CATS.map(k=>[k,v.filter(i=>catOf(i)===k)]).filter(([,L])=>L.length);
+const view=()=>cat.filter(i=>i.section===st.sec&&i.freq===st.freq).sort((a,b)=>CATS.indexOf(catOf(a))-CATS.indexOf(catOf(b))||nm(a).localeCompare(nm(b),lang));
 const reqs=()=>cat.filter(i=>Q(i.id)>0);
 const newReqs=()=>cat.filter(i=>Q(i.id)>0&&S(i.id).status!=='ordered');
 
@@ -220,9 +232,9 @@ function staffHTML(){
   const np=prepFor(st.sec).filter(p=>!p.done).length;
   const vt=`<div class="tabs">${[['orders',T('ordersT')],['prep',`${T('prepT')}${np?`<span class="badge">${np}</span>`:''}`]].map(([k,t])=>`<button data-view="${k}" aria-pressed="${st.view===k}">${t}</button>`).join('')}</div>`;
   if(st.view==='prep')return head()+vt+`<div class="big2">${['kitchen','bar'].map(s=>`<button data-sec="${s}" aria-pressed="${st.sec===s}">${SECN(s)}</button>`).join('')}</div><form class="add" id="prepForm" autocomplete="off" style="grid-template-columns:1fr"><label>${T('prepNote')}<input id="p-text" required maxlength="200" placeholder="${T('prepPh')}"></label><button class="btn" type="submit">${T('prepAdd')}</button></form>`+prepListHTML(st.sec,false)+`<p style="margin-top:18px"><button class="btn g" data-act="sumOpen">${T('showSum')}</button></p>`+notifBtn();
-  return head()+vt+secHTML()+`<p class="note">${T('staffNote')}</p><ul class="list">${v.length?v.map(it=>{const s=S(it.id),q=Q(it.id);
+  return head()+vt+secHTML()+`<p class="note">${T('staffNote')}</p><ul class="list">${v.length?groupBy(v).map(([gk,GL])=>`<li class="cath">${esc(CATN(gk))} (${GL.length})</li>`+GL.map(it=>{const s=S(it.id),q=Q(it.id);
     return `<li class="item${q?' on':''}" data-id="${esc(it.id)}"><div><b>${esc(nm(it))}</b>${q?(s.status==='ordered'?`<span class="tag o">${T('waiting')}</span>`:`<span class="tag">${T('requested')}</span>`):''}</div>
-    <div class="qty"><div class="step"><button data-d="-1" aria-label="−">−</button><input data-q type="text" inputmode="decimal" value="${fmt(q)}" aria-label="${esc(nm(it))}"><button data-d="1" aria-label="+">+</button></div><span class="u">${esc(un(it))}</span></div></li>`}).join('')
+    <div class="qty"><div class="step"><button data-d="-1" aria-label="−">−</button><input data-q type="text" inputmode="decimal" value="${fmt(q)}" aria-label="${esc(nm(it))}"><button data-d="1" aria-label="+">+</button></div><span class="u">${esc(un(it))}</span></div></li>`}).join('')).join('')
     :`<li class="empty"><b>${T('noItems')}</b>${T('adminAdds')}</li>`}</ul>`;
 }
 
