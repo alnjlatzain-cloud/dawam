@@ -12,9 +12,23 @@ async function getModel() {
   })();
   try { return await modelP; } catch (e) { modelP = null; throw e; }
 }
+// Ask the AI for JSON. Uses Claude through your proxy when window.AI_PROXY_URL is set
+// (see claude-proxy/worker.js), otherwise Gemini through Firebase AI Logic.
+async function askJSON(prompt) {
+  let raw;
+  if (window.AI_PROXY_URL) {
+    const r = await fetch(window.AI_PROXY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) });
+    if (!r.ok) throw new Error('proxy ' + r.status);
+    raw = (await r.json()).text || '';
+  } else {
+    const model = await getModel();
+    raw = (await model.generateContent(prompt)).response.text();
+  }
+  return JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
+}
+window.aiAsk = askJSON;
 // kind: 'item' (a stock item name) or 'prep' (a short kitchen/bar task)
 window.aiTranslate = async function (text, kind) {
-  const model = await getModel();
   const what = kind === 'prep'
     ? 'a short preparation task written by restaurant kitchen or bar staff'
     : 'the name of a stock item in a restaurant kitchen or bar (an ingredient, drink or supply)';
@@ -24,9 +38,7 @@ window.aiTranslate = async function (text, kind) {
 3. Pick its category, one of: veg (vegetables, fruit, herbs), meat (meat, chicken, fish), dairy (milk, yogurt, cheese, cream), spices (spices, salt, sauces, condiments), food (other food supplies: bread, rice, flour, sugar, oil, pickles, chocolate), cleaning (cleaning products), other.
 Reply with JSON only: {"fixed":"...","ar":"...","fr":"...","en":"...","cat":"..."}
 Text: ${JSON.stringify(String(text).slice(0, 200))}`;
-  const res = await model.generateContent(prompt);
-  const raw = res.response.text();
-  const j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
+  const j = await askJSON(prompt);
   const clean = v => (typeof v === 'string' ? v.trim().slice(0, 120) : '');
   const out = { fixed: clean(j.fixed) || String(text).trim(), names: {} };
   for (const l of ['ar', 'fr', 'en']) { const v = clean(j[l]); if (v) out.names[l] = v; }
@@ -36,7 +48,6 @@ Text: ${JSON.stringify(String(text).slice(0, 200))}`;
 
 // Turn a spoken or typed list ("tomatoes by the kilo, cucumbers by the piece…") into items.
 window.aiParseList = async function (text) {
-  const model = await getModel();
   const prompt = `A restaurant owner (often writing or speaking Levantine Arabic, maybe French or English) listed stock items they order, usually with a unit, e.g. "طماطم بالكيلو، خيار بالحبة، بطاطا بالكيس".
 Extract every item. For each give:
 - "name": the item name, spelling fixed, in the language it was said
@@ -45,9 +56,7 @@ Extract every item. For each give:
 - "cat": one of veg, meat, dairy, spices, food, cleaning, other
 Reply with JSON only: {"items":[{"name":"","ar":"","fr":"","en":"","unit":"","cat":""}]}
 List: ${JSON.stringify(String(text).slice(0, 3000))}`;
-  const res = await model.generateContent(prompt);
-  const raw = res.response.text();
-  const j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
+  const j = await askJSON(prompt);
   const units = ['kg','pc','g','l','box','carton','bunch','bag','bottle','crate','bucket','jar','halfkg','bidon'];
   const cats = ['veg','meat','dairy','spices','food','cleaning','other'];
   const c = v => (typeof v === 'string' ? v.trim().slice(0, 80) : '');
