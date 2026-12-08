@@ -27,6 +27,7 @@ service cloud.firestore {
       }
       match /catalog/{id} { allow read: if isMember(rid); allow write: if isOwner(rid); }
       match /history/{id} { allow read, write: if isOwner(rid); }
+      match /suppliers/{id} { allow read, write: if isOwner(rid); }
       match /{col}/{id} { allow read, write: if isMember(rid) && col in ['stock', 'prep', 'sandwich']; }
     }
 

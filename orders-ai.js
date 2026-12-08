@@ -33,3 +33,26 @@ Text: ${JSON.stringify(String(text).slice(0, 200))}`;
   if (['veg','meat','dairy','spices','food','cleaning','other'].includes(j.cat)) out.cat = j.cat;
   return out;
 };
+
+// Turn a spoken or typed list ("tomatoes by the kilo, cucumbers by the piece…") into items.
+window.aiParseList = async function (text) {
+  const model = await getModel();
+  const prompt = `A restaurant owner (often writing or speaking Levantine Arabic, maybe French or English) listed stock items they order, usually with a unit, e.g. "طماطم بالكيلو، خيار بالحبة، بطاطا بالكيس".
+Extract every item. For each give:
+- "name": the item name, spelling fixed, in the language it was said
+- "ar","fr","en": short translations by meaning, as a restaurant would write them
+- "unit": one of kg, pc, g, l, box, carton, bunch, bag, bottle, crate, bucket, jar, halfkg, bidon (piece=pc, bunch/جرزة/ربطة=bunch, can/tin/علبة=box, jerrycan/بيدون=bidon, jar/قطرميز=jar, half kilo/نص كيلو=halfkg); if none said, guess the usual one
+- "cat": one of veg, meat, dairy, spices, food, cleaning, other
+Reply with JSON only: {"items":[{"name":"","ar":"","fr":"","en":"","unit":"","cat":""}]}
+List: ${JSON.stringify(String(text).slice(0, 3000))}`;
+  const res = await model.generateContent(prompt);
+  const raw = res.response.text();
+  const j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
+  const units = ['kg','pc','g','l','box','carton','bunch','bag','bottle','crate','bucket','jar','halfkg','bidon'];
+  const cats = ['veg','meat','dairy','spices','food','cleaning','other'];
+  const c = v => (typeof v === 'string' ? v.trim().slice(0, 80) : '');
+  return (Array.isArray(j.items) ? j.items : []).map(x => ({
+    name: c(x.name), names: Object.fromEntries(['ar','fr','en'].filter(l => c(x[l])).map(l => [l, c(x[l])])),
+    unit: units.includes(x.unit) ? x.unit : 'pc', cat: cats.includes(x.cat) ? x.cat : 'other'
+  })).filter(x => x.name).slice(0, 80);
+};
