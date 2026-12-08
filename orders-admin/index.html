@@ -335,7 +335,7 @@ function adminHTML(){
 
 // ---- printing: Epson ePOS (direct, as an image so Arabic prints right) or the system print dialog
 function sysPrint(html){const r=document.getElementById('receipt');r.className='w'+st.paper;r.style.zoom=String(+st.fsize||1.25);r.dir=lang==='ar'?'rtl':'ltr';r.innerHTML=html;setTimeout(()=>{try{window.print()}catch(e){toast(T('notSaved'))}},50)}
-const SHOP='كافيه غاسين';const SHOPNAME=()=>({ar:'كافيه غاسين',fr:'Café Gassin',en:'Café Gassin'})[lang]||'Café Gassin';
+const SHOP='كافيه راسين';const SHOPNAME=()=>({ar:'كافيه راسين',fr:'Café Racines',en:'Café Racines'})[lang]||'Café Racines';
 function drawReceipt(m,o){o=o||{};
   const K=o.K||(+st.fsize||1.25),W=o.W||(st.paper==='58'?384:576),PAD=o.PAD||8,rtl=lang==='ar',font='"IBM Plex Sans Arabic",Tahoma,sans-serif';
   const c=document.createElement('canvas'),x=c.getContext('2d');
@@ -394,7 +394,7 @@ function pickHTML(){const P=st.pick;const cnt=k=>reqs().filter(i=>i.freq===P.fre
 function printOrders(freq,sel){const d=ordersDoc(freq,sel);if(!d){toast(T('printNone'));return}doPrint(d.model,d.html)}
 let jspdfP=null;
 function loadJsPDF(){return jspdfP||(jspdfP=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=()=>res(window.jspdf.jsPDF);sc.onerror=()=>{jspdfP=null;rej(new Error('jspdf'))};document.head.appendChild(sc)}))}
-const SHOPN={ar:'كافيه غاسين',fr:'Café Gassin',en:'Café Gassin'};
+const SHOPN={ar:'كافيه راسين',fr:'Café Racines',en:'Café Racines'};
 const shopL=()=>SHOPN[lang]||SHOPN.fr;
 // A4 order sheet, laid out like a supplier order form (150 dpi: 1240 x 1754)
 function drawInvoice(m){
