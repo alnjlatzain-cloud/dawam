@@ -13,6 +13,7 @@ service cloud.firestore {
     function str(v, max) { return v is string && v.size() <= max; }
     function num(v, max) { return (v is int || v is float) && v >= 0 && v <= max; }
     function sec(v) { return v in ['kitchen', 'bar']; }
+    function isSupport() { return signedIn() && exists(/databases/$(database)/documents/supportAdmins/$(uid())); }
 
     // ---------- Mise en Stock
     match /joinCodes/{code} {
@@ -89,7 +90,19 @@ service cloud.firestore {
       }
     }
 
-    // ---------- Café Gassin apps (first version, single restaurant) keep working
+    // ---------- technical support (your team only: add their uid to supportAdmins in the console)
+    match /supportAdmins/{id} { allow get: if signedIn() && id == uid(); allow list, write: if false; }
+    match /support/{id} {
+      allow create: if signedIn() && d().ownerUid == uid() && isOwner(d().rid) && d().status == 'open'
+                    && d().keys().hasOnly(['rid', 'restaurant', 'ownerUid', 'ownerEmail', 'summary', 'details', 'transcript', 'lang', 'status', 'at'])
+                    && str(d().summary, 300) && str(d().details, 4000) && str(d().transcript, 4000);
+      allow read: if signedIn() && (resource.data.ownerUid == uid() || isSupport());
+      allow update: if isSupport() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply', 'repliedAt', 'status'])
+                    && d().status in ['open', 'answered', 'closed'];
+      allow delete: if false;
+    }
+
+    // ---------- Café Racines apps (first version, single restaurant) keep working
     match /{col}/{id} {
       allow read, write: if signedIn() && col in ['catalog', 'stock', 'prep', 'sandwich', 'history', 'config'];
     }
