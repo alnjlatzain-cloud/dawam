@@ -1,6 +1,6 @@
 {
-  "name": "ميزان ستوك · الإدارة",
-  "short_name": "ميزان · إدارة",
+  "name": "Mise en Stock · الإدارة",
+  "short_name": "Mise en Stock · Admin",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

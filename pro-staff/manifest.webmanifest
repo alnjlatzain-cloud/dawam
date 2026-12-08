@@ -1,6 +1,6 @@
 {
-  "name": "ميزان ستوك · المطبخ",
-  "short_name": "ميزان ستوك",
+  "name": "Mise en Stock · المطبخ",
+  "short_name": "Mise en Stock",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
