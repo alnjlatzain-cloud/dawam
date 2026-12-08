@@ -83,6 +83,15 @@ service cloud.firestore {
         allow update: if false;
       }
 
+      match /reports/{id} {
+        allow read: if isMember(rid);
+        allow create: if isMember(rid) && d().by == uid() && d().status == 'open'
+                    && d().keys().hasOnly(['type', 'text', 'by', 'name', 'status', 'at'])
+                    && d().type in ['missing', 'bug', 'other'] && str(d().text, 1000) && str(d().name, 30);
+        allow update: if isOwner(rid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+                    && d().status in ['open', 'closed', 'escalated'];
+        allow delete: if isOwner(rid);
+      }
       match /suppliers/{id} {
         allow read, delete: if isOwner(rid);
         allow create, update: if isOwner(rid) && d().keys().hasOnly(['name', 'phone', 'email', 'lang'])
