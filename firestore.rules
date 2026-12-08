@@ -1,8 +1,6 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // ---------- helpers
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
     function restData(rid) { return get(/databases/$(database)/documents/restaurants/$(rid)).data; }
@@ -14,15 +12,12 @@ service cloud.firestore {
     function num(v, max) { return (v is int || v is float) && v >= 0 && v <= max; }
     function sec(v) { return v in ['kitchen', 'bar']; }
     function isSupport() { return signedIn() && exists(/databases/$(database)/documents/supportAdmins/$(uid())); }
-
-    // ---------- Mise en Stock
     match /joinCodes/{code} {
       allow get: if signedIn();
       allow create: if signedIn() && d().keys().hasOnly(['rid', 'owner']) && d().owner == uid()
                     && restData(d().rid).ownerUid == uid();
       allow delete: if signedIn() && resource.data.owner == uid();
     }
-
     match /restaurants/{rid} {
       allow create: if signedIn() && request.auth.token.firebase.sign_in_provider == 'password'
                     && d().keys().hasOnly(['name', 'ownerUid', 'joinCode', 'createdAt', 'counters'])
@@ -33,7 +28,6 @@ service cloud.firestore {
                     && str(d().name, 60) && str(d().joinCode, 12)
                     && (!('counters' in d()) || (d().counters is list && d().counters.size() <= 50));
       allow delete: if false;
-
       match /members/{memberId} {
         allow read: if isMember(rid);
         allow create, update: if signedIn() && memberId == uid()
@@ -42,7 +36,6 @@ service cloud.firestore {
                     && d().code == restData(rid).joinCode;
         allow delete: if isOwner(rid);
       }
-
       match /catalog/{id} {
         allow read: if isMember(rid);
         allow create, update: if isOwner(rid)
@@ -51,7 +44,6 @@ service cloud.firestore {
                     && (!('price' in d()) || num(d().price, 100000));
         allow delete: if isOwner(rid);
       }
-
       match /stock/{id} {
         allow read: if isMember(rid);
         allow create, update: if isMember(rid)
@@ -61,7 +53,6 @@ service cloud.firestore {
                     && (d().status == 'requested' || isOwner(rid));
         allow delete: if isMember(rid);
       }
-
       match /prep/{id} {
         allow read: if isMember(rid);
         allow create, update: if isMember(rid)
@@ -69,20 +60,17 @@ service cloud.firestore {
                     && str(d().text, 200) && sec(d().section) && d().done is bool;
         allow delete: if isOwner(rid);
       }
-
       match /sandwich/{id} {
         allow read: if isMember(rid);
         allow create, update: if isMember(rid) && d().keys().hasOnly(['left', 'need', 'by', 'at'])
                     && num(d().left, 100000) && num(d().need, 100000);
         allow delete: if isOwner(rid);
       }
-
       match /history/{id} {
         allow read, delete: if isOwner(rid);
         allow create: if isOwner(rid) && num(d().qty, 100000) && str(d().date, 10) && str(d().month, 7);
         allow update: if false;
       }
-
       match /reports/{id} {
         allow read: if isMember(rid);
         allow create: if isMember(rid) && d().by == uid() && d().status == 'open'
@@ -98,8 +86,6 @@ service cloud.firestore {
                     && str(d().name, 40) && str(d().phone, 30) && str(d().email, 80) && d().lang in ['ar', 'fr', 'en'];
       }
     }
-
-    // ---------- technical support (your team only: add their uid to supportAdmins in the console)
     match /supportAdmins/{id} { allow get: if signedIn() && id == uid(); allow list, write: if false; }
     match /support/{id} {
       allow create: if signedIn() && d().ownerUid == uid() && isOwner(d().rid) && d().status == 'open'
@@ -110,8 +96,6 @@ service cloud.firestore {
                     && d().status in ['open', 'answered', 'closed'];
       allow delete: if false;
     }
-
-    // ---------- Café Racines apps (first version, single restaurant) keep working
     match /{col}/{id} {
       allow read, write: if signedIn() && col in ['catalog', 'stock', 'prep', 'sandwich', 'history', 'config'];
     }
