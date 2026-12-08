@@ -1,37 +1,95 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
-    function restData(rid) { return get(/databases/$(database)/documents/restaurants/$(rid)).data; }
-    function isOwner(rid) { return signedIn() && restData(rid).ownerUid == request.auth.uid; }
-    function isMember(rid) {
-      return isOwner(rid) || (signedIn() && exists(/databases/$(database)/documents/restaurants/$(rid)/members/$(request.auth.uid)));
-    }
 
-    // Mizan Stock: one restaurant per owner account
+    // ---------- helpers
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function restData(rid) { return get(/databases/$(database)/documents/restaurants/$(rid)).data; }
+    function isOwner(rid) { return signedIn() && restData(rid).ownerUid == uid(); }
+    function isStaff(rid) { return signedIn() && exists(/databases/$(database)/documents/restaurants/$(rid)/members/$(uid())); }
+    function isMember(rid) { return isOwner(rid) || isStaff(rid); }
+    function d() { return request.resource.data; }
+    function str(v, max) { return v is string && v.size() <= max; }
+    function num(v, max) { return (v is int || v is float) && v >= 0 && v <= max; }
+    function sec(v) { return v in ['kitchen', 'bar']; }
+
+    // ---------- Mise en Stock
     match /joinCodes/{code} {
       allow get: if signedIn();
-      allow create: if signedIn() && request.resource.data.owner == request.auth.uid;
-      allow update, delete: if signedIn() && resource.data.owner == request.auth.uid;
+      allow create: if signedIn() && d().keys().hasOnly(['rid', 'owner']) && d().owner == uid()
+                    && restData(d().rid).ownerUid == uid();
+      allow delete: if signedIn() && resource.data.owner == uid();
     }
-    match /restaurants/{rid} {
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
-      allow read: if signedIn() && (resource.data.ownerUid == request.auth.uid
-                    || exists(/databases/$(database)/documents/restaurants/$(rid)/members/$(request.auth.uid)));
-      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
 
-      match /members/{uid} {
+    match /restaurants/{rid} {
+      allow create: if signedIn() && request.auth.token.firebase.sign_in_provider == 'password'
+                    && d().keys().hasOnly(['name', 'ownerUid', 'joinCode', 'createdAt', 'counters'])
+                    && d().ownerUid == uid() && str(d().name, 60) && str(d().joinCode, 12);
+      allow read: if signedIn() && (resource.data.ownerUid == uid() || isStaff(rid));
+      allow update: if signedIn() && resource.data.ownerUid == uid() && d().ownerUid == resource.data.ownerUid
+                    && d().keys().hasOnly(['name', 'ownerUid', 'joinCode', 'createdAt', 'counters'])
+                    && str(d().name, 60) && str(d().joinCode, 12)
+                    && (!('counters' in d()) || (d().counters is list && d().counters.size() <= 50));
+      allow delete: if false;
+
+      match /members/{memberId} {
         allow read: if isMember(rid);
-        allow create, update: if (signedIn() && uid == request.auth.uid && request.resource.data.code == restData(rid).joinCode) || isOwner(rid);
+        allow create, update: if signedIn() && memberId == uid()
+                    && d().keys().hasOnly(['name', 'role', 'code', 'at'])
+                    && d().role == 'staff' && str(d().name, 30) && d().name.size() > 0
+                    && d().code == restData(rid).joinCode;
         allow delete: if isOwner(rid);
       }
-      match /catalog/{id} { allow read: if isMember(rid); allow write: if isOwner(rid); }
-      match /history/{id} { allow read, write: if isOwner(rid); }
-      match /suppliers/{id} { allow read, write: if isOwner(rid); }
-      match /{col}/{id} { allow read, write: if isMember(rid) && col in ['stock', 'prep', 'sandwich']; }
+
+      match /catalog/{id} {
+        allow read: if isMember(rid);
+        allow create, update: if isOwner(rid)
+                    && d().keys().hasOnly(['section', 'freq', 'name', 'unit', 'cat', 'names', 'supplier', 'price'])
+                    && sec(d().section) && d().freq in ['daily', 'monthly'] && str(d().name, 80) && str(d().unit, 20)
+                    && (!('price' in d()) || num(d().price, 100000));
+        allow delete: if isOwner(rid);
+      }
+
+      match /stock/{id} {
+        allow read: if isMember(rid);
+        allow create, update: if isMember(rid)
+                    && d().keys().hasOnly(['qty', 'status', 'by', 'at'])
+                    && num(d().qty, 100000) && d().status in ['requested', 'ordered']
+                    && (d().by == uid() || isOwner(rid))
+                    && (d().status == 'requested' || isOwner(rid));
+        allow delete: if isMember(rid);
+      }
+
+      match /prep/{id} {
+        allow read: if isMember(rid);
+        allow create, update: if isMember(rid)
+                    && d().keys().hasOnly(['text', 'texts', 'section', 'done', 'at', 'by', 'doneAt', 'doneBy'])
+                    && str(d().text, 200) && sec(d().section) && d().done is bool;
+        allow delete: if isOwner(rid);
+      }
+
+      match /sandwich/{id} {
+        allow read: if isMember(rid);
+        allow create, update: if isMember(rid) && d().keys().hasOnly(['left', 'need', 'by', 'at'])
+                    && num(d().left, 100000) && num(d().need, 100000);
+        allow delete: if isOwner(rid);
+      }
+
+      match /history/{id} {
+        allow read, delete: if isOwner(rid);
+        allow create: if isOwner(rid) && num(d().qty, 100000) && str(d().date, 10) && str(d().month, 7);
+        allow update: if false;
+      }
+
+      match /suppliers/{id} {
+        allow read, delete: if isOwner(rid);
+        allow create, update: if isOwner(rid) && d().keys().hasOnly(['name', 'phone', 'email', 'lang'])
+                    && str(d().name, 40) && str(d().phone, 30) && str(d().email, 80) && d().lang in ['ar', 'fr', 'en'];
+      }
     }
 
-    // Café Gassin apps (first version, single restaurant) keep working
+    // ---------- Café Gassin apps (first version, single restaurant) keep working
     match /{col}/{id} {
       allow read, write: if signedIn() && col in ['catalog', 'stock', 'prep', 'sandwich', 'history', 'config'];
     }
