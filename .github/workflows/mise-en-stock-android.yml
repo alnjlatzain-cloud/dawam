@@ -18,7 +18,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - name: Release key (only when the secrets are set)
         env:
           KEYSTORE_B64: ${{ secrets.MES_KEYSTORE_B64 }}
