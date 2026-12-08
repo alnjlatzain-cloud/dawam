@@ -1,14 +1,14 @@
 {
-  "name": "Mise en Stock · الإدارة",
-  "short_name": "Mise en Stock · Admin",
+  "name": "Mise en Stock · Admin",
+  "short_name": "MeS Admin",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#ffffff",
-  "theme_color": "#8e2a4a",
-  "lang": "ar",
-  "dir": "rtl",
+  "theme_color": "#1f4d3a",
+  "lang": "fr",
+  "dir": "auto",
   "icons": [
     {
       "src": "icon-192.png",
@@ -21,10 +21,17 @@
       "type": "image/png"
     },
     {
-      "src": "icon-512.png",
+      "src": "icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "id": "./?app=admin",
+  "description": "Gestion des commandes et du stock du restaurant.",
+  "categories": [
+    "business",
+    "food",
+    "productivity"
   ]
 }

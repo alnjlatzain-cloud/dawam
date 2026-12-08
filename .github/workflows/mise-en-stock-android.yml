@@ -1,0 +1,45 @@
+name: Mise en Stock Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['mise-en-stock-android/**', '.github/workflows/mise-en-stock-android.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mise-en-stock-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Release key (only when the secrets are set)
+        env:
+          KEYSTORE_B64: ${{ secrets.MES_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "MES_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Build test APKs and Play Store bundles
+        env:
+          MES_KEYSTORE_PASSWORD: ${{ secrets.MES_KEYSTORE_PASSWORD }}
+          MES_KEY_ALIAS: ${{ secrets.MES_KEY_ALIAS }}
+          MES_KEY_PASSWORD: ${{ secrets.MES_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleAdminDebug assembleStaffDebug bundleAdminRelease bundleStaffRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mise-en-stock-test-apks
+          path: mise-en-stock-android/app/build/outputs/apk/**/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mise-en-stock-play-bundles
+          path: mise-en-stock-android/app/build/outputs/bundle/**/*.aab

@@ -1,14 +1,14 @@
 {
-  "name": "Mise en Stock · المطبخ",
-  "short_name": "Mise en Stock",
+  "name": "Mise en Stock · Cuisine",
+  "short_name": "MeS Cuisine",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#ffffff",
   "theme_color": "#2f7d4f",
-  "lang": "ar",
-  "dir": "rtl",
+  "lang": "fr",
+  "dir": "auto",
   "icons": [
     {
       "src": "icon-192.png",
@@ -21,10 +21,17 @@
       "type": "image/png"
     },
     {
-      "src": "icon-512.png",
+      "src": "icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "id": "./?app=staff",
+  "description": "Commandes de la cuisine pour l’équipe.",
+  "categories": [
+    "business",
+    "food",
+    "productivity"
   ]
 }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lets Android check that the website belongs to this app (needs /.well-known/assetlinks.json on the site) -->
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://alnjlatzain-cloud.github.io\"}}]</string>
+</resources>

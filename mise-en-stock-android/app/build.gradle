@@ -1,0 +1,61 @@
+plugins { id 'com.android.application' }
+
+// Web apps opened by the Android apps (Trusted Web Activity = full Chrome, so voice, PDF and sharing work)
+def HOST = 'alnjlatzain-cloud.github.io'
+def BASE = "https://${HOST}/dawam"
+
+android {
+    namespace 'com.miseenstock.app'
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        manifestPlaceholders = [hostName: HOST]
+    }
+
+    flavorDimensions = ['role']
+    productFlavors {
+        admin {
+            dimension 'role'
+            applicationId 'com.miseenstock.admin'
+            manifestPlaceholders += [launchUrl: "${BASE}/pro-admin/", themeColor: '#1F4D3A']
+            resValue 'string', 'app_name', 'Mise en Stock Admin'
+        }
+        staff {
+            dimension 'role'
+            applicationId 'com.miseenstock.kitchen'
+            manifestPlaceholders += [launchUrl: "${BASE}/pro-staff/", themeColor: '#2F7D4F']
+            resValue 'string', 'app_name', 'Mise en Stock Cuisine'
+        }
+    }
+
+    // Release signing: set these four values as GitHub secrets / environment variables (never commit the key)
+    signingConfigs {
+        release {
+            def ks = System.getenv('MES_KEYSTORE_PATH')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('MES_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('MES_KEY_ALIAS')
+                keyPassword System.getenv('MES_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('MES_KEYSTORE_PATH')) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

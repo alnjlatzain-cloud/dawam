@@ -1,0 +1,29 @@
+name: MiseEnStock
+options:
+  bundleIdPrefix: com.miseenstock
+  deploymentTarget: { iOS: "15.0" }
+targets:
+  MiseEnStockAdmin:
+    type: application
+    platform: iOS
+    sources: [MiseEnStock]
+    info:
+      path: MiseEnStock/Info-Admin.plist
+      properties:
+        CFBundleDisplayName: Mise en Stock Admin
+        MESStartURL: https://alnjlatzain-cloud.github.io/dawam/pro-admin/
+        NSMicrophoneUsageDescription: Pour dicter vos listes d’articles.
+        NSSpeechRecognitionUsageDescription: Pour transformer votre voix en liste d’articles.
+        UILaunchScreen: {}
+    settings: { PRODUCT_BUNDLE_IDENTIFIER: com.miseenstock.admin }
+  MiseEnStockCuisine:
+    type: application
+    platform: iOS
+    sources: [MiseEnStock]
+    info:
+      path: MiseEnStock/Info-Cuisine.plist
+      properties:
+        CFBundleDisplayName: Mise en Stock Cuisine
+        MESStartURL: https://alnjlatzain-cloud.github.io/dawam/pro-staff/
+        UILaunchScreen: {}
+    settings: { PRODUCT_BUNDLE_IDENTIFIER: com.miseenstock.kitchen }
