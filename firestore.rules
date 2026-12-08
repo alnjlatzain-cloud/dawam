@@ -1,0 +1,38 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function restData(rid) { return get(/databases/$(database)/documents/restaurants/$(rid)).data; }
+    function isOwner(rid) { return signedIn() && restData(rid).ownerUid == request.auth.uid; }
+    function isMember(rid) {
+      return isOwner(rid) || (signedIn() && exists(/databases/$(database)/documents/restaurants/$(rid)/members/$(request.auth.uid)));
+    }
+
+    // Mizan Stock: one restaurant per owner account
+    match /joinCodes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.owner == request.auth.uid;
+    }
+    match /restaurants/{rid} {
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow read: if signedIn() && (resource.data.ownerUid == request.auth.uid
+                    || exists(/databases/$(database)/documents/restaurants/$(rid)/members/$(request.auth.uid)));
+      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+
+      match /members/{uid} {
+        allow read: if isMember(rid);
+        allow create, update: if (signedIn() && uid == request.auth.uid && request.resource.data.code == restData(rid).joinCode) || isOwner(rid);
+        allow delete: if isOwner(rid);
+      }
+      match /catalog/{id} { allow read: if isMember(rid); allow write: if isOwner(rid); }
+      match /history/{id} { allow read, write: if isOwner(rid); }
+      match /{col}/{id} { allow read, write: if isMember(rid) && col in ['stock', 'prep', 'sandwich']; }
+    }
+
+    // Café Gassin apps (first version, single restaurant) keep working
+    match /{col}/{id} {
+      allow read, write: if signedIn() && col in ['catalog', 'stock', 'prep', 'sandwich', 'history', 'config'];
+    }
+  }
+}

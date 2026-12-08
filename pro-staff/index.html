@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ميزان ستوك · المطبخ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f7d4f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ميزان ستوك">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a very simple order app for kitchen and bar staff
+   IDEA a keypad lock, then the order pad: each item with a quantity stepper and its fixed unit
+   PICTURE the list itself, large rows, requested rows lit
+   COLOUR white ground, black ink, kitchen green, bar wine, red for requested, blue ordered
+   TYPE IBM Plex Sans Arabic (covers Latin too)
+   LAYOUT one column, max 720px, same on phone and laptop */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#141414,#f1efec);--mute:light-dark(#6b6862,#a19d97);--line:light-dark(#e4e1dc,#2c2a28);--panel:light-dark(#f4f2ef,#1c1b1a);--req:light-dark(#c8371e,#ff6b52);--reqbg:light-dark(#fdf0ed,#2a1714);--ord:light-dark(#2d5fa8,#7aa7ee);--k:light-dark(#2f7d4f,#5fc58a);--b:light-dark(#8e2a4a,#e07a9c);--acc:var(--k)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body.bar{--acc:var(--b)}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip;margin:0}
+.wrap{max-width:720px;margin:0 auto;padding-block:20px 60px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:3px solid var(--ink);margin-bottom:16px}
+h1{font-size:30px;line-height:1.1;margin:0}
+h1 small{display:block;font-size:14px;font-weight:500;color:var(--mute);margin-top:4px}
+.hr{display:flex;align-items:center;gap:4px}
+.link{border:0;background:none;color:var(--mute);font:inherit;font-size:15px;cursor:pointer;padding:8px;min-height:44px;text-decoration:underline}
+select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:44px;width:100%}
+header select,.lock select{width:auto;font-size:15px;min-height:40px}
+.badge{background:var(--req);color:#fff;border-radius:999px;padding:0 9px;font-size:14px;margin-inline-start:4px}
+button{font:inherit;cursor:pointer}
+.big2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.big2 button{border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:12px;font-weight:700;font-size:18px;min-height:54px}
+.big2 button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.big2.f button{min-height:46px;font-size:16px}
+.big2.f button[aria-pressed=true]{background:var(--ink);border-color:var(--ink)}
+.n{font-size:13px;margin-inline-start:4px;opacity:.85}
+.lock{max-width:340px;margin:6vh auto 0;text-align:center}
+.lock h1{font-size:36px}
+.lock p{color:var(--mute);margin:8px 0 20px}
+.dots{display:flex;justify-content:center;gap:14px;margin:18px 0}
+.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink)}
+.dots i.on{background:var(--ink)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;direction:ltr}
+.pad button{border:1.5px solid var(--line);background:var(--panel);color:var(--ink);border-radius:14px;font-size:26px;font-weight:700;min-height:64px}
+.err{color:var(--req);min-height:1.5em;font-weight:700}
+.shake{animation:sh .3s}
+@keyframes sh{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+@media(prefers-reduced-motion:reduce){.shake{animation:none}}
+.list{list-style:none;margin:0;padding:0}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 10px;border-bottom:1px solid var(--line);border-radius:10px}
+.item.on{background:var(--reqbg)}
+.item b{font-size:19px;overflow-wrap:anywhere}
+.item .tag{display:block;font-size:13px;font-weight:700;color:var(--req)}
+.item .tag.o{color:var(--ord)}
+.qty{display:flex;align-items:center;gap:6px}
+.step{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);direction:ltr}
+.step button{width:46px;height:50px;border:0;background:none;color:var(--ink);font-size:24px;font-weight:700}
+.step input{width:3.6em;height:50px;border:0;border-inline:1.5px solid var(--line);border-radius:0;text-align:center;font-size:20px;font-weight:700;padding:0;font-variant-numeric:tabular-nums}
+.u{min-width:3.2em;font-weight:700;color:var(--mute);font-size:16px}
+.pill{font-size:13px;font-weight:700;border-radius:999px;padding:1px 9px;color:#fff;white-space:nowrap;background:var(--req)}
+.pill.ordered{background:var(--ord)}
+.al{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.al .q{font-size:20px;font-weight:700;white-space:nowrap}
+.al .meta{font-size:14px;color:var(--mute)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;grid-column:1/-1}
+.btn{border:0;background:var(--acc);color:var(--bg);border-radius:10px;padding:10px 16px;font-weight:700;min-height:46px;white-space:nowrap}
+.btn.g{background:none;color:var(--ink);border:1.5px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:default}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.tabs button{border:0;background:none;color:var(--mute);padding:10px 14px;font-size:17px;border-bottom:3px solid transparent;white-space:nowrap;min-height:46px}
+.tabs button[aria-pressed=true]{color:var(--ink);font-weight:700;border-color:var(--ink)}
+form.add{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px;background:var(--panel);padding:12px;border-radius:12px;margin-bottom:8px}
+form.add .btn{grid-column:1/-1}
+label{font-size:13px;color:var(--mute);display:grid;gap:3px}
+input{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-height:46px}
+input:focus,button:focus-visible,select:focus{outline:2px solid var(--acc);outline-offset:1px}
+.erow{display:grid;grid-template-columns:minmax(0,1fr) 8em auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.erow b{overflow-wrap:anywhere}
+.del{border:0;background:none;color:var(--mute);font-size:15px;padding:8px;min-height:44px}
+.del.sure{color:var(--req);font-weight:700}
+@media(max-width:420px){.erow{grid-template-columns:1fr auto}.erow b{grid-column:1/-1}.item{grid-template-columns:1fr}.qty{justify-content:flex-end}}
+.empty{padding:28px 16px;text-align:center;border:1.5px dashed var(--line);border-radius:12px;color:var(--mute)}
+.empty b{display:block;color:var(--ink);font-size:18px}
+.note{font-size:14px;color:var(--mute);margin:6px 0}
+.codes{display:grid;gap:12px;background:var(--panel);padding:14px;border-radius:12px;text-align:start}
+.prep{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 6px;border-bottom:1px solid var(--line)}
+.prep input[type=checkbox]{width:28px;height:28px;min-height:0;accent-color:var(--acc)}
+.prep.done .tx{text-decoration:line-through;color:var(--mute)}
+.prep span{font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.prep small{display:block;color:var(--mute);font-size:13px;font-weight:400;text-decoration:none}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:9;padding:16px}
+.modal .box{background:var(--bg);color:var(--ink);border-radius:16px;padding:18px;max-width:440px;width:100%;max-height:80vh;overflow:auto}
+.modal h2{margin:0 0 8px;font-size:22px}
+.modal h3{margin:14px 0 4px;font-size:17px}
+.modal li{margin:3px 0}
+.cath{list-style:none;font-weight:800;font-size:15px;color:var(--acc);border-bottom:2px solid var(--acc);padding:16px 0 4px;margin:0}
+.sand{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0}
+.sand h3{margin:0 0 8px;font-size:19px}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sgrid small{display:block;color:var(--mute);font-size:14px;margin-bottom:4px}
+.sand .step{width:max-content}
+.sand .meta{font-size:13px;color:var(--mute);margin-top:6px}
+[hidden]{display:none!important}
+:root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.backup{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.toast{position:fixed;inset-inline:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));margin:0 auto;width:min(92vw,420px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:700;z-index:5}
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <div id="app"><p class="note">…</p></div>
+  <div class="toast" id="toast" hidden></div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="../orders-config.js?v=4"></script>
+<script type="module" src="../orders-ai.js?v=3"></script>
+<script>
+{
+const APP_ROLE='staff';
+const $=id=>document.getElementById(id);
+const app=$('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const LANGS={ar:'العربية',fr:'Français',en:'English'};
+const devLang=(navigator.languages||[navigator.language||'en']).map(l=>String(l).slice(0,2).toLowerCase()).find(l=>LANGS[l])||'en';
+let lang=ls.get('inv-lang',null)||devLang;
+
+const UNITS={kg:{ar:'كيلو',fr:'kg',en:'kg'},pc:{ar:'حبة',fr:'pièce',en:'piece'},g:{ar:'غرام',fr:'g',en:'g'},l:{ar:'لتر',fr:'litre',en:'litre'},box:{ar:'علبة',fr:'boîte',en:'box'},carton:{ar:'كرتونة',fr:'carton',en:'carton'},bunch:{ar:'ربطة',fr:'botte',en:'bunch'},bag:{ar:'كيس',fr:'sac',en:'bag'},bottle:{ar:'قنينة',fr:'bouteille',en:'bottle'},crate:{ar:'صندوق',fr:'cagette',en:'crate'},bucket:{ar:'دلو',fr:'seau',en:'bucket'},jar:{ar:'قطرميز',fr:'bocal',en:'jar'},halfkg:{ar:'نص كيلو',fr:'500 g',en:'half kilo'},bidon:{ar:'بيدون',fr:'bidon',en:'jerrycan'}};
+const TX={
+ar:{you:'إنت',accountT:'الحساب',login:'دخول',signup:'حساب جديد',email:'الإيميل',password:'كلمة السر',pw6:'6 أحرف عالأقل',forgot:'نسيت كلمة السر',resetSent:'بعتنالك إيميل لتغيير كلمة السر',haveAcc:'عندي حساب',newAcc:'ما عندي حساب',authNote:'ادخل بإيميل صاحب المطعم.',createT:'اعمل مطعمك',restName:'اسم المطعم',createB:'اعمل المطعم',importOld:'انقل الأصناف والطلبات من تطبيق كافيه غاسين القديم',importing:'عم ينقل…',joinT:'ادخل لمطعمك',joinNote:'اطلب من صاحب المطعم كود المطعم.',joinCode:'كود المطعم',yourName:'اسمك',joinB:'ادخل',badCode:'الكود غلط',joinCodeT:'كود المطعم للموظفين',joinCodeNote:'الموظف بينزّل تطبيق المطبخ، وبيكتب هالكود واسمه.',newCode:'كود جديد',newCodeNote:'الكود الجديد ما بيطلّع الموظفين اللي داخلين.',staffT:'الموظفين',noStaff:'لسا ما حدا دخل.',remove:'شيل',saveName:'احفظ الاسم',signOut:'اطلع من الحساب',leave:'اطلع',byWho:'من',authErr:'ما زبط: ',staffLink:'رابط تطبيق المطبخ للموظفين',sandT:'ساندويشات',sandNote:'سجّل قديش ضايل من كل نوع وقديش بدنا.',sandLeft:'ضايل',sandNeed:'بدنا',sandUpd:'آخر تحديث',aiOn:'ترجمة وتصحيح تلقائي',aiBusy:'عم يترجم…',aiFail:'الترجمة التلقائية مش شغّالة، انحفظ متل ما كتبته',aiFix:'ترجم وصحّح تلقائياً',prepT:'التحضيرات',prepNote:'شو لازم ينحضّر لبكرا.',prepPh:'مثلاً: قطّع 3 كيلو بصل',prepAdd:'+ أضف تحضير',prepNone:'ما في تحضيرات',prepDone:'خلص',clearDone:'امسح اللي خلص',ordersT:'الطلبات',sumT:'ملخص آخر اليوم',sumOrders:'الطلبات المطلوبة',sumPrep:'التحضيرات لبكرا',close:'تمام',notifOn:'فعّل إشعار الساعة 11',notifOk:'الإشعار مفعّل على هالجهاز',notifNo:'هالجهاز ما بيدعم الإشعارات',notifNote:'الإشعار بيوصل إذا التطبيق مفتوح أو بالخلفية على هالجهاز.',showSum:'شوف ملخص اليوم',connecting:'جارِ الاتصال…',appS:'ميزان ستوك',appA:'ميزان ستوك',noFb:'التطبيق لسا مش مربوط بقاعدة البيانات.',nameIn:'الاسم بـ',optional:'اختياري',backupT:'نسخة احتياطية',backupNote:'البيانات محفوظة أونلاين ومشتركة بين التطبيقين. فيك تنزّل نسخة للأرشيف.',exportB:'نزّل نسخة احتياطية',importB:'استرجع من نسخة',restored:'انسترجعت البيانات',badFile:'الملف مش صحيح',app:'جرد المطعم',admin:'الإدارة',staff:'الموظف',logout:'خروج',kitchen:'المطبخ',bar:'البار',daily:'طلبات يومية',monthly:'طلبات مترو',d:'يومي',m:'مترو',reqd:'مطلوب',requested:'مطلوب',ordered:'انطلب',waiting:'انطلب، بانتظار الوصول',noItems:'ما في أصناف هون لسا',adminAdds:'الإدارة بتضيف الأصناف.',staffNote:'اكتب الكمية اللي بدك ياها. صفر يعني ما بدك شي.',alerts:'الطلبات',items:'الأصناف',order:'الطلبية',codes:'الأكواد',alertsNote:'الكميات اللي طلبها الموظفين، من المطبخ والبار.',didOrder:'تم الطلب',arrived:'وصل',noAlerts:'ما في طلبات',allGood:'ما حدا طلب شي.',name:'اسم الصنف',namePh:'مثلاً: طماطم',unit:'الوحدة',add:'+ أضف صنف',itemNote:'إذا كتبت الاسم بلغات ثانية، كل جهاز بيعرضه بلغته.',sure:'متأكد؟',del:'حذف',addFirst:'أضف أول صنف هون.',nothing:'ما في طلبات',inList:'بهاي القائمة.',copy:'انسخ الطلبية',copied:'انتسخت الطلبية',copyFail:'ما زبط النسخ',orderOf:'طلبية',newAdmin:'كود الإدارة الجديد',newStaff:'كود الموظفين الجديد',keep:'اتركه فاضي إذا ما بدك تغيّره',save:'حفظ',saved:'انحفظت الأكواد',ownerOnly:'تغيير الأكواد بس لصاحب التطبيق.',enterCode:'أدخل الكود',wrong:'الكود غلط',welcome:'أهلاً',firstTime:'أول مرة: حطّ كود للإدارة وكود للموظفين (4 أرقام أو أكثر).',adminCode:'كود الإدارة',staffCode:'كود الموظفين',saveCodes:'حفظ الأكواد',needBoth:'لازم الكودين',differ:'لازم يكون الكودين مختلفين',noCodes:'الإدارة لسا ما حطّت الأكواد. اطلب من المدير يفتح التطبيق أول مرة.',exists:'الصنف موجود أصلاً',noPerm:'ما عندك صلاحية لهذا التعديل',notSaved:'ما انحفظ، جرّب مرة ثانية',offline:'ما قدرنا نوصل للبيانات، تأكد من الإنترنت',lost:'انقطع الاتصال، حدّث الصفحة',translating:'جارِ الترجمة…',translateMissing:'ترجم الأصناف الناقصة',trFail:'ما زبطت الترجمة، انحفظ الصنف بلغته الأصلية',now:'هلق',minAgo:n=>`قبل ${n} دقيقة`,hAgo:n=>`قبل ${n} ساعة`,language:'اللغة',sent:'انبعت الطلب'},
+fr:{you:'vous',accountT:'Compte',login:'Connexion',signup:'Créer un compte',email:'E-mail',password:'Mot de passe',pw6:'6 caractères minimum',forgot:'Mot de passe oublié',resetSent:'E-mail de réinitialisation envoyé',haveAcc:'J’ai un compte',newAcc:'Pas de compte',authNote:'Connectez-vous avec l’e-mail du gérant.',createT:'Créez votre restaurant',restName:'Nom du restaurant',createB:'Créer le restaurant',importOld:'Reprendre les articles et commandes de l’ancienne appli Café Gassin',importing:'Transfert…',joinT:'Rejoindre votre restaurant',joinNote:'Demandez le code du restaurant au gérant.',joinCode:'Code du restaurant',yourName:'Votre prénom',joinB:'Entrer',badCode:'Code incorrect',joinCodeT:'Code restaurant pour l’équipe',joinCodeNote:'L’employé installe l’appli cuisine et saisit ce code et son prénom.',newCode:'Nouveau code',newCodeNote:'Le nouveau code ne déconnecte pas l’équipe déjà entrée.',staffT:'Équipe',noStaff:'Personne pour l’instant.',remove:'Retirer',saveName:'Enregistrer le nom',signOut:'Se déconnecter',leave:'Quitter',byWho:'par',authErr:'Échec : ',staffLink:'Lien de l’appli cuisine pour l’équipe',sandT:'Sandwichs',sandNote:'Indiquez combien il en reste et combien il en faut.',sandLeft:'Reste',sandNeed:'Il faut',sandUpd:'Mis à jour',aiOn:'Traduction et correction auto',aiBusy:'Traduction…',aiFail:'Traduction auto indisponible, enregistré tel quel',aiFix:'Traduire et corriger',prepT:'Préparations',prepNote:'Ce qu’il faut préparer pour demain.',prepPh:'ex. émincer 3 kg d’oignons',prepAdd:'+ Ajouter une préparation',prepNone:'Aucune préparation',prepDone:'Fait',clearDone:'Effacer les terminées',ordersT:'Commandes',sumT:'Résumé de fin de journée',sumOrders:'Commandes demandées',sumPrep:'Préparations pour demain',close:'OK',notifOn:'Activer l’alerte de 23 h',notifOk:'Alerte activée sur cet appareil',notifNo:'Cet appareil ne gère pas les notifications',notifNote:'L’alerte arrive si l’appli est ouverte ou en arrière-plan sur cet appareil.',showSum:'Voir le résumé du jour',connecting:'Connexion…',appS:'Mizan Stock',appA:'Mizan Stock',noFb:'L’application n’est pas encore reliée à la base de données.',nameIn:'Nom en',optional:'facultatif',backupT:'Sauvegarde',backupNote:'Les données sont en ligne et partagées entre les deux applis. Vous pouvez en télécharger une copie.',exportB:'Télécharger une sauvegarde',importB:'Restaurer',restored:'Données restaurées',badFile:'Fichier invalide',app:'Inventaire du restaurant',admin:'Direction',staff:'Employé',logout:'Sortir',kitchen:'Cuisine',bar:'Bar',daily:'Commandes du jour',monthly:'Commandes Metro',d:'quotidien',m:'Metro',reqd:'demandé',requested:'Demandé',ordered:'Commandé',waiting:'Commandé, en attente de livraison',noItems:'Aucun article ici pour l’instant',adminAdds:'La direction ajoute les articles.',staffNote:'Indiquez la quantité voulue. Zéro = rien.',alerts:'Demandes',items:'Articles',order:'Commande',codes:'Codes',alertsNote:'Quantités demandées par l’équipe, cuisine et bar.',didOrder:'Commandé',arrived:'Livré',noAlerts:'Aucune demande',allGood:'Personne n’a rien demandé.',name:'Nom de l’article',namePh:'ex. tomates',unit:'Unité',add:'+ Ajouter un article',itemNote:'Si vous ajoutez le nom dans d’autres langues, chaque appareil l’affiche dans sa langue.',sure:'Sûr ?',del:'Supprimer',addFirst:'Ajoutez le premier article ici.',nothing:'Aucune demande',inList:'dans cette liste.',copy:'Copier la commande',copied:'Commande copiée',copyFail:'Copie impossible',orderOf:'Commande',newAdmin:'Nouveau code direction',newStaff:'Nouveau code employés',keep:'Laisser vide pour ne pas changer',save:'Enregistrer',saved:'Codes enregistrés',ownerOnly:'Seul le propriétaire peut changer les codes.',enterCode:'Entrez le code',wrong:'Code incorrect',welcome:'Bienvenue',firstTime:'Première fois : choisissez un code direction et un code employés (4 chiffres ou plus).',adminCode:'Code direction',staffCode:'Code employés',saveCodes:'Enregistrer les codes',needBoth:'Les deux codes sont requis',differ:'Les deux codes doivent être différents',noCodes:'La direction n’a pas encore défini les codes. Demandez au responsable d’ouvrir l’application une première fois.',exists:'Cet article existe déjà',noPerm:'Vous n’avez pas le droit de modifier ceci',notSaved:'Non enregistré, réessayez',offline:'Données inaccessibles, vérifiez Internet',lost:'Connexion perdue, actualisez la page',translating:'Traduction…',translateMissing:'Traduire les articles manquants',trFail:'Traduction impossible, article gardé dans sa langue d’origine',now:'à l’instant',minAgo:n=>`il y a ${n} min`,hAgo:n=>`il y a ${n} h`,language:'Langue',sent:'Demande envoyée'},
+en:{you:'you',accountT:'Account',login:'Sign in',signup:'Create account',email:'Email',password:'Password',pw6:'At least 6 characters',forgot:'Forgot password',resetSent:'Password reset email sent',haveAcc:'I have an account',newAcc:'No account yet',authNote:'Sign in with the owner’s email.',createT:'Create your restaurant',restName:'Restaurant name',createB:'Create restaurant',importOld:'Bring over items and orders from the old Café Gassin app',importing:'Transferring…',joinT:'Join your restaurant',joinNote:'Ask the owner for the restaurant code.',joinCode:'Restaurant code',yourName:'Your name',joinB:'Join',badCode:'Wrong code',joinCodeT:'Restaurant code for staff',joinCodeNote:'Staff install the kitchen app and enter this code and their name.',newCode:'New code',newCodeNote:'A new code does not sign out staff already in.',staffT:'Staff',noStaff:'Nobody has joined yet.',remove:'Remove',saveName:'Save name',signOut:'Sign out',leave:'Leave',byWho:'by',authErr:'Failed: ',staffLink:'Kitchen app link for staff',sandT:'Sandwiches',sandNote:'Enter how many are left of each and how many we need.',sandLeft:'Left',sandNeed:'Need',sandUpd:'Updated',aiOn:'Auto translate and fix',aiBusy:'Translating…',aiFail:'Auto translation unavailable, saved as typed',aiFix:'Translate and fix',prepT:'Prep',prepNote:'What needs preparing for tomorrow.',prepPh:'e.g. chop 3 kg onions',prepAdd:'+ Add prep',prepNone:'No prep tasks',prepDone:'Done',clearDone:'Clear finished',ordersT:'Orders',sumT:'End-of-day summary',sumOrders:'Requested orders',sumPrep:'Prep for tomorrow',close:'OK',notifOn:'Turn on the 11 pm alert',notifOk:'Alert on for this device',notifNo:'This device doesn’t support notifications',notifNote:'The alert arrives while the app is open or in the background on this device.',showSum:'See today’s summary',connecting:'Connecting…',appS:'Mizan Stock',appA:'Mizan Stock',noFb:'The app is not connected to the database yet.',nameIn:'Name in',optional:'optional',backupT:'Backup',backupNote:'Data is online and shared between both apps. You can download a copy.',exportB:'Download backup',importB:'Restore backup',restored:'Data restored',badFile:'Invalid file',app:'Restaurant stock',admin:'Management',staff:'Staff',logout:'Log out',kitchen:'Kitchen',bar:'Bar',daily:'Daily orders',monthly:'Metro orders',d:'daily',m:'Metro',reqd:'requested',requested:'Requested',ordered:'Ordered',waiting:'Ordered, waiting for delivery',noItems:'No items here yet',adminAdds:'Management adds the items.',staffNote:'Enter the quantity you need. Zero = nothing.',alerts:'Requests',items:'Items',order:'Order',codes:'Codes',alertsNote:'Quantities requested by staff, kitchen and bar.',didOrder:'Ordered',arrived:'Arrived',noAlerts:'No requests',allGood:'Nobody has asked for anything.',name:'Item name',namePh:'e.g. tomatoes',unit:'Unit',add:'+ Add item',itemNote:'If you add the name in other languages, each device shows it in its own language.',sure:'Sure?',del:'Delete',addFirst:'Add the first item here.',nothing:'No requests',inList:'in this list.',copy:'Copy order',copied:'Order copied',copyFail:'Copy failed',orderOf:'Order',newAdmin:'New management code',newStaff:'New staff code',keep:'Leave empty to keep',save:'Save',saved:'Codes saved',ownerOnly:'Only the app owner can change codes.',enterCode:'Enter code',wrong:'Wrong code',welcome:'Welcome',firstTime:'First time: set a management code and a staff code (4 digits or more).',adminCode:'Management code',staffCode:'Staff code',saveCodes:'Save codes',needBoth:'Both codes are required',differ:'The two codes must be different',noCodes:'Management hasn’t set the codes yet. Ask the manager to open the app first.',exists:'This item already exists',noPerm:'You can’t make this change',notSaved:'Not saved, try again',offline:'Can’t reach the data, check the internet',lost:'Connection lost, refresh the page',translating:'Translating…',translateMissing:'Translate missing items',trFail:'Translation failed, item kept in its original language',now:'just now',minAgo:n=>`${n} min ago`,hAgo:n=>`${n} h ago`,language:'Language',sent:'Request sent'}};
+const T=k=>(TX[lang]&&TX[lang][k])??TX.en[k];
+const SECN=s=>T(s);
+const FRN=f=>T(f==='daily'?'d':'m');
+const nm=it=>(it.names&&it.names[lang])||it.name;
+const un=it=>UNITS[it.unit]?UNITS[it.unit][lang]:(it.unit||'');
+const needsTr=it=>!it.names||Object.keys(LANGS).some(l=>!it.names[l]);
+function applyLang(){const w=$('wrap');w.dir=lang==='ar'?'rtl':'ltr';w.lang=lang;document.documentElement.lang=lang}
+
+let st={stage:'loading',auth:{mode:'login',email:'',err:''},view:'orders',psec:null,sumOpen:false,role:null,sec:ls.get('inv-sec','kitchen'),freq:'daily',tab:'alerts',entry:'',err:'',setup:{a:'',s:''},busy:false,lastUnit:'kg'};
+let rid=null,rest=null,members={};const R=()=>db.collection('restaurants').doc(rid);
+const memberName=u=>u&&u===me?T('you'):((members[u]&&members[u].name)||'');
+const shopName=()=>(rest&&rest.name)||'';
+let preps=[],cat=[],stock={},codes=null,db=null,me=null,canEdit=false,ready=false,confirmId=null,loaded=false,samplerP=null;
+const S=id=>stock[id]||{qty:0};
+const Q=id=>{const s=S(id);return s.qty>0?s.qty:0};
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)&&n>=0?Math.round(n*100)/100:0};
+const fmt=n=>Number.isInteger(n)?String(n):String(+n.toFixed(2));
+const ago=t=>{if(!t)return'';const m=Math.round((Date.now()-t)/60000);if(m<1)return T('now');if(m<60)return T('minAgo')(m);const h=Math.round(m/60);if(h<24)return T('hAgo')(h);return new Date(t).toLocaleDateString(lang)};
+
+async function hash(code){
+  const txt='inv-salt-7k2:'+code;
+  try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(txt));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+  catch(e){let h=0;for(const c of txt)h=(h*31+c.charCodeAt(0))|0;return 'f'+h}
+}
+function toast(t){const el=$('toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,4000)}
+
+
+const L={load(){const d=ls.get('inv-local2',{});cat=d.cat||[];stock=d.stock||{};codes=d.codes||null},save(){ls.set('inv-local2',{cat,stock,codes})}};
+async function write(colName,id,body){
+  if(db){try{await R().collection(colName).doc(id).set(body);return true}catch(e){toast(e&&e.code==='invalid_argument'?T('noPerm'):T('notSaved'));return false}}
+  if(colName==='catalog'){const i=cat.findIndex(x=>x.id===id);if(i<0)cat.push({id,...body});else cat[i]={id,...body}}else if(colName==='stock')stock[id]=body;else codes=body;L.save();render();return true;
+}
+async function delStock(id){if(db){try{await R().collection('stock').doc(id).delete()}catch(e){toast(T('notSaved'))}}else{delete stock[id];L.save();render()}}
+async function remove(id){
+  if(db){try{await R().collection('catalog').doc(id).delete();await R().collection('stock').doc(id).delete()}catch(e){toast(T('notSaved'))}}
+  else{cat=cat.filter(x=>x.id!==id);delete stock[id];L.save();render()}
+}
+const catBody=it=>{const b={section:it.section,freq:it.freq,name:it.name,unit:it.unit||''};if(it.cat)b.cat=it.cat;if(it.names)b.names=it.names;return b};
+// staff quantity: save after a short pause
+const pend={};
+function setQty(id,q){
+  q=num(q);stock[id]={...S(id),qty:q};render();
+  clearTimeout(pend[id]);pend[id]=setTimeout(async()=>{
+    if(q>0){if(await write('stock',id,{qty:q,status:'requested',by:me||'',at:Date.now()}))toast(T('sent'))}
+    else delStock(id);
+  },900);
+}
+
+const CATS=['veg','meat','dairy','spices','food','cleaning','other'];
+const CATL={veg:{ar:'خضار وفواكه',fr:'Fruits et légumes',en:'Fruit & veg'},meat:{ar:'لحوم ودجاج',fr:'Viandes et volailles',en:'Meat & poultry'},dairy:{ar:'ألبان وأجبان',fr:'Produits laitiers',en:'Dairy & cheese'},spices:{ar:'بهارات وصلصات',fr:'Épices et sauces',en:'Spices & sauces'},food:{ar:'مواد غذائية',fr:'Épicerie',en:'Food supplies'},cleaning:{ar:'منظفات',fr:'Produits d’entretien',en:'Cleaning'},other:{ar:'أخرى',fr:'Autres',en:'Other'}};
+const CATN=k=>(CATL[k]||CATL.other)[lang]||CATL.other.en;
+const CAT_GUESS={'طماطم':'veg','خيار':'veg','باذنجان':'veg','جزر':'veg','خس':'veg','فليفلة حمرا':'veg','فليفلة خضرا':'veg','بطاطا':'veg','بصل':'veg','بقدونس':'veg','ثوم':'veg','رمان':'veg','ملفوف أحمر':'veg','بصل مجمد':'veg','بندورة':'veg','ليمون':'veg',
+'لحمة ستيك':'meat','لحمة مفرومة':'meat','دجاج شاورما':'meat','دجاج شيش':'meat','لحمة شاورما':'meat',
+'لبن':'dairy','لبنة':'dairy','شنكليش':'dairy','ماسكاربوني':'dairy','جبنة حلومي':'dairy','كريمة طبخ':'dairy','كريمة حلويات':'dairy','جبنة بارميزان':'dairy',
+'هريسة':'spices','ملح':'spices',
+'خبز تورتيلا':'food','خبز سوري':'food','مخلل لفت':'food','رز محمود':'food','سكر (كيس 10 كيلو)':'food','سكر':'food','زيت زيتون':'food','طحين':'food','شوكولا':'food',
+'سائل جلي للجلاية':'cleaning','خل أبيض':'cleaning','منظف أفران':'cleaning','سائل شطف للجلاية':'cleaning','سائل جلي يدوي':'cleaning'};
+const catOf=it=>it.cat||CAT_GUESS[it.name]||(it.names&&CAT_GUESS[it.names.ar])||'other';
+const groupBy=v=>CATS.map(k=>[k,v.filter(i=>catOf(i)===k)]).filter(([,L])=>L.length);
+const view=()=>cat.filter(i=>i.section===st.sec&&i.freq===st.freq).sort((a,b)=>CATS.indexOf(catOf(a))-CATS.indexOf(catOf(b))||nm(a).localeCompare(nm(b),lang));
+const reqs=()=>cat.filter(i=>Q(i.id)>0);
+const newReqs=()=>cat.filter(i=>Q(i.id)>0&&S(i.id).status!=='ordered');
+
+function langSel(){return `<select id="langSel" aria-label="${T('language')}">${Object.entries(LANGS).map(([k,v])=>`<option value="${k}"${k===lang?' selected':''}>${v}</option>`).join('')}</select>`}
+function render(){
+  const a=document.activeElement,keep=a&&a.matches&&a.matches('input[data-q]')?a.closest('[data-id]')?.dataset.id:null;
+  applyLang();
+  document.body.classList.toggle('bar',st.sec==='bar');
+  if(!ready){app.innerHTML=`<div class="lock"><h1>${T(APP_ROLE==='admin'?'appA':'appS')}</h1><p>${T('connecting')}</p></div>`;return}
+  if(st.stage){app.innerHTML=stageHTML();return}
+  if(!st.role){app.innerHTML=stageHTML();return}
+  app.innerHTML=(st.role==='admin'?adminHTML():staffHTML())+(st.sumOpen?summaryHTML():'');
+  if(keep){const el=app.querySelector(`[data-id="${CSS.escape(keep)}"] input[data-q]`);if(el){el.focus();try{el.select()}catch(e){}}}
+  const n=newReqs().length;document.title=(st.role==='admin'&&n?`(${n}) `:'')+T('app');
+}
+function setupHTML(){
+  if(APP_ROLE!=='admin'||(db&&!canEdit))return `<div class="lock"><h1>${T('app')}</h1><p>${T('noCodes')}</p>${langSel()}</div>`;
+  return `<div class="lock"><h1>${T('welcome')}</h1><p>${T('firstTime')}</p>
+  <form id="setupForm" class="codes">
+    <label>${T('adminCode')}<input id="c-admin" inputmode="numeric" pattern="[0-9]{4,8}" required value="${esc(st.setup.a)}"></label>
+    <label>${T('staffCode')}<input id="c-staff" inputmode="numeric" pattern="[0-9]{4,8}" required value="${esc(st.setup.s)}"></label>
+    <div class="err">${esc(st.err)}</div>
+    <button class="btn" type="submit">${T('saveCodes')}</button></form><p>${langSel()}</p></div>`;
+}
+function lockHTML(){
+  return `<div class="lock" id="lock"><h1>${T(APP_ROLE==='admin'?'appA':'appS')}</h1><p>${T('enterCode')}</p>
+  <div class="dots">${[0,1,2,3].map(i=>`<i class="${st.entry.length>i?'on':''}"></i>`).join('')}</div>
+  <div class="err">${esc(st.err)}</div>
+  <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button data-k="del" aria-label="⌫">⌫</button><button data-k="0">0</button><button data-k="go" aria-label="OK">✓</button></div>
+  <p style="margin-top:20px">${langSel()}</p></div>`;
+}
+const head=()=>`<header><h1>${esc(shopName()||T(APP_ROLE==='admin'?'appA':'appS'))}<small>${st.role==='admin'?T('admin'):esc((members[me]&&members[me].name)||T('staff'))}</small></h1><div class="hr">${langSel()}<button class="link" data-act="logout">${T('leave')}</button></div></header>`;
+const secHTML=()=>`<div class="big2">${['kitchen','bar'].map(s=>`<button data-sec="${s}" aria-pressed="${st.sec===s}">${SECN(s)}</button>`).join('')}</div>
+  <div class="big2 f">${['daily','monthly'].map(f=>{const n=cat.filter(i=>i.section===st.sec&&i.freq===f&&Q(i.id)>0).length;return `<button data-freq="${f}" aria-pressed="${st.freq===f}">${T(f)}${n?`<span class="n">(${n} ${T('reqd')})</span>`:''}</button>`}).join('')}</div>`;
+
+function staffHTML(){
+  const v=view();
+  const np=prepFor(st.sec).filter(p=>!p.done).length;
+  const vt=`<div class="tabs">${[['orders',T('ordersT')],['prep',`${T('prepT')}${np?`<span class="badge">${np}</span>`:''}`],['sand',T('sandT')]].map(([k,t])=>`<button data-view="${k}" aria-pressed="${st.view===k}">${t}</button>`).join('')}</div>`;
+  if(st.view==='sand')return head()+vt+sandHTML();
+  if(st.view==='prep')return head()+vt+`<div class="big2">${['kitchen','bar'].map(s=>`<button data-sec="${s}" aria-pressed="${st.sec===s}">${SECN(s)}</button>`).join('')}</div><form class="add" id="prepForm" autocomplete="off" style="grid-template-columns:1fr"><label>${T('prepNote')}<input id="p-text" required maxlength="200" placeholder="${T('prepPh')}"></label><button class="btn" type="submit">${T('prepAdd')}</button></form>`+prepListHTML(st.sec,false)+`<p style="margin-top:18px"><button class="btn g" data-act="sumOpen">${T('showSum')}</button></p>`+notifBtn();
+  return head()+vt+secHTML()+`<p class="note">${T('staffNote')}</p><ul class="list">${v.length?groupBy(v).map(([gk,GL])=>`<li class="cath">${esc(CATN(gk))} (${GL.length})</li>`+GL.map(it=>{const s=S(it.id),q=Q(it.id);
+    return `<li class="item${q?' on':''}" data-id="${esc(it.id)}"><div><b>${esc(nm(it))}</b>${q?(s.status==='ordered'?`<span class="tag o">${T('waiting')}</span>`:`<span class="tag">${T('requested')}</span>`):''}</div>
+    <div class="qty"><div class="step"><button data-d="-1" aria-label="−">−</button><input data-q type="text" inputmode="decimal" value="${fmt(q)}" aria-label="${esc(nm(it))}"><button data-d="1" aria-label="+">+</button></div><span class="u">${esc(un(it))}</span></div></li>`}).join('')).join('')
+    :`<li class="empty"><b>${T('noItems')}</b>${T('adminAdds')}</li>`}</ul>`;
+}
+
+function adminHTML(){
+  const n=newReqs().length;
+  const tabs=`<div class="tabs">${[['alerts',`${T('alerts')}${n?`<span class="badge">${n}</span>`:''}`],['items',T('items')],['order',T('order')],['codes',T('codes')]].map(([k,t])=>`<button data-tab="${k}" aria-pressed="${st.tab===k}">${t}</button>`).join('')}</div>`;
+  let body='';
+  if(st.tab==='alerts'){
+    const al=reqs().sort((a,b)=>(S(a.id).status==='ordered')-(S(b.id).status==='ordered')||(S(b.id).at||0)-(S(a.id).at||0));
+    body=`<p class="note">${T('alertsNote')}</p><ul class="list">${al.length?al.map(it=>{const s=S(it.id);
+      return `<li class="al" data-id="${esc(it.id)}"><div><b>${esc(nm(it))}</b> ${s.status==='ordered'?`<span class="pill ordered">${T('ordered')}</span>`:''}<div class="meta">${SECN(it.section)} · ${FRN(it.freq)} · ${ago(s.at)}</div></div>
+      <span class="q">${fmt(Q(it.id))} ${esc(un(it))}</span>
+      <div class="acts">${s.status!=='ordered'?`<button class="btn g" data-x="ordered">${T('didOrder')}</button>`:''}<button class="btn" data-x="arrived">${T('arrived')}</button></div></li>`}).join('')
+      :`<li class="empty"><b>${T('noAlerts')}</b>${T('allGood')}</li>`}</ul>`;
+  }else if(st.tab==='items'){
+    const v=view();
+    const uopts=sel=>Object.keys(UNITS).map(k=>`<option value="${k}"${k===sel?' selected':''}>${esc(UNITS[k][lang])}</option>`).join('');
+    body=secHTML()+`<form class="add" id="addForm" autocomplete="off">
+      <label>${T('name')}<input id="a-name" required placeholder="${T('namePh')}"></label>
+      <label>${T('unit')}<select id="a-unit">${uopts(st.lastUnit)}</select></label>
+      ${Object.keys(LANGS).map(l=>`<label>${T('nameIn')} ${LANGS[l]} (${T('optional')})<input id="a-n-${l}" dir="${l==='ar'?'rtl':'ltr'}"></label>`).join('')}
+      <button class="btn" type="submit">${T('add')}</button></form>
+      <p class="note">${T('itemNote')}</p>
+      <div>${v.length?v.map(it=>`<div class="erow" data-id="${esc(it.id)}"><b>${esc(nm(it))}</b>
+        <select data-unit aria-label="${T('unit')}">${UNITS[it.unit]?'':`<option value="${esc(it.unit)}" selected>${esc(it.unit)}</option>`}${uopts(it.unit)}</select>
+        <button class="del${confirmId===it.id?' sure':''}" data-del>${confirmId===it.id?T('sure'):T('del')}</button></div>`).join('')
+        :`<div class="empty"><b>${T('noItems')}</b>${T('addFirst')}</div>`}</div>`;
+  }else if(st.tab==='order'){
+    const v=view().filter(i=>Q(i.id)>0);
+    body=secHTML()+`<ul class="list">${v.length?v.map(it=>`<li class="al"><div><b>${esc(nm(it))}</b> ${S(it.id).status==='ordered'?`<span class="pill ordered">${T('ordered')}</span>`:''}</div><span class="q">${fmt(Q(it.id))} ${esc(un(it))}</span></li>`).join(''):`<li class="empty"><b>${T('nothing')}</b>${T('inList')}</li>`}</ul>
+      <p><button class="btn" id="copy" ${v.length?'':'disabled'}>${T('copy')}</button></p>`;
+  }else{
+    body=(db&&!canEdit)?`<p class="note">${T('ownerOnly')}</p>`:`<form id="codesForm" class="codes">
+      <label>${T('newAdmin')}<input id="c-admin" inputmode="numeric" pattern="[0-9]{4,8}" placeholder="${T('keep')}"></label>
+      <label>${T('newStaff')}<input id="c-staff" inputmode="numeric" pattern="[0-9]{4,8}" placeholder="${T('keep')}"></label>
+      <div class="err">${esc(st.err)}</div><button class="btn" type="submit">${T('save')}</button></form>
+      <h2 style="font-size:20px;margin:24px 0 4px">${T('backupT')}</h2><p class="note">${T('backupNote')}</p>
+      <div class="backup"><button class="btn g" id="exportBtn">${T('exportB')}</button></div>`;
+  }
+  return head()+tabs+body;
+}
+
+const ptx=p=>(p.texts&&p.texts[lang])||p.text;
+const prepFor=sec=>preps.filter(p=>p.section===sec).sort((a,b)=>(a.done?1:0)-(b.done?1:0)||(a.at||0)-(b.at||0));
+const todayKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+function summaryText(){const r=reqs();const lines=[];
+  if(r.length){lines.push(T('sumOrders')+':');for(const i of r)lines.push(`• ${nm(i)}: ${fmt(Q(i.id))} ${un(i)} (${SECN(i.section)}، ${FRN(i.freq)})`)}
+  const pp=preps.filter(p=>!p.done);if(pp.length){lines.push(T('sumPrep')+':');for(const p of pp)lines.push(`• ${ptx(p)} (${SECN(p.section)})`)}
+  return lines.join('\n')}
+function summaryHTML(){const r=reqs(),pp=preps.filter(p=>!p.done);
+  return `<div class="modal" id="sumModal"><div class="box"><h2>${T('sumT')}</h2>
+  <h3>${T('sumOrders')} (${r.length})</h3>${r.length?`<ul>${r.map(i=>`<li><b>${esc(nm(i))}</b>: ${fmt(Q(i.id))} ${esc(un(i))} · ${SECN(i.section)} · ${FRN(i.freq)}</li>`).join('')}</ul>`:`<p class="note">${T('nothing')}</p>`}
+  <h3>${T('sandT')}</h3><ul>${SANDS.map(([k,L])=>{const d=sands[k]||{};return `<li>${esc(sandN(L))}: ${T('sandLeft')} ${d.left||0} · ${T('sandNeed')} ${d.need||0}</li>`}).join('')}</ul>
+  <h3>${T('sumPrep')} (${pp.length})</h3>${pp.length?`<ul>${pp.map(p=>`<li>${esc(ptx(p))} · ${SECN(p.section)}</li>`).join('')}</ul>`:`<p class="note">${T('prepNone')}</p>`}
+  <p><button class="btn" data-act="sumClose">${T('close')}</button></p></div></div>`}
+function checkEvening(){if(!ready||!st.role)return;const d=new Date();if(d.getHours()<23)return;const k=todayKey();if(ls.get('inv-sum-'+APP_ROLE,'')===k)return;
+  ls.set('inv-sum-'+APP_ROLE,k);st.sumOpen=true;render();
+  try{if('Notification' in window&&Notification.permission==='granted'){const body=summaryText()||T('nothing');
+    const opts={body:body.slice(0,900),icon:'icon-192.png',tag:'evening-'+k};
+    if(navigator.serviceWorker&&navigator.serviceWorker.ready)navigator.serviceWorker.ready.then(r=>r.showNotification(T('sumT'),opts)).catch(()=>new Notification(T('sumT'),opts));else new Notification(T('sumT'),opts)}}catch(e){}}
+setInterval(checkEvening,30000);
+async function enableNotif(){if(!('Notification' in window)){toast(T('notifNo'));return}try{const r=await Notification.requestPermission();toast(r==='granted'?T('notifOk'):T('notifNo'));render()}catch(e){toast(T('notifNo'))}}
+function prepListHTML(sec,admin){const L=prepFor(sec);
+  return L.length?L.map(p=>`<div class="prep${p.done?' done':''}" data-pid="${esc(p.id)}"><input type="checkbox" data-pdone${p.done?' checked':''} aria-label="${T('prepDone')}"><span><span class="tx">${esc(ptx(p))}</span>${p.done&&p.doneAt?`<small>${T('prepDone')} · ${ago(p.doneAt)}</small>`:''}</span>${admin?`<button class="del${confirmId==='p'+p.id?' sure':''}" data-pdel>${confirmId==='p'+p.id?T('sure'):T('del')}</button>`:'<span></span>'}</div>`).join(''):`<div class="empty"><b>${T('prepNone')}</b>${T('prepNote')}</div>`}
+const notifBtn=()=>('Notification' in window)?(Notification.permission==='granted'?`<p class="note">🔔 ${T('notifOk')}</p>`:`<p><button class="btn g" data-act="notif">🔔 ${T('notifOn')}</button></p><p class="note">${T('notifNote')}</p>`):'';
+const SANDS=[['masaqa',{ar:'ساندويش مسقعة',fr:'Sandwich moussaka',en:'Moussaka sandwich'}],['falafel',{ar:'ساندويش فلافل',fr:'Sandwich falafel',en:'Falafel sandwich'}],['chicken',{ar:'ساندويش دجاج',fr:'Sandwich poulet',en:'Chicken sandwich'}]];
+let sands={};
+const sandN=L=>L[lang]||L.en;
+function sandHTML(){
+  return `<p class="note">${T('sandNote')}</p>`+SANDS.map(([k,L])=>{const d=sands[k]||{};const left=d.left||0,need=d.need||0;
+    return `<div class="sand" data-sk="${k}"><h3>${esc(sandN(L))}</h3>
+    <div class="sgrid"><div><small>${T('sandLeft')}</small><div class="step"><button data-sd="left:-1" aria-label="−">−</button><input data-sf="left" type="text" inputmode="numeric" value="${left}"><button data-sd="left:1" aria-label="+">+</button></div></div>
+    <div><small>${T('sandNeed')}</small><div class="step"><button data-sd="need:-1" aria-label="−">−</button><input data-sf="need" type="text" inputmode="numeric" value="${need}"><button data-sd="need:1" aria-label="+">+</button></div></div></div>
+    ${d.at?`<div class="meta">${T('sandUpd')} ${ago(d.at)}</div>`:''}</div>`}).join('');
+}
+const sandPend={};
+function setSand(k,field,val){const d={...(sands[k]||{left:0,need:0})};d[field]=Math.max(0,Math.round(+val||0));sands[k]={...d,at:Date.now()};render();
+  clearTimeout(sandPend[k]);sandPend[k]=setTimeout(()=>{if(db)R().collection('sandwich').doc(k).set({left:sands[k].left||0,need:sands[k].need||0,by:me||'',at:Date.now()}).catch(()=>toast(T('notSaved')))},700)}
+function genCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';const r=new Uint32Array(6);crypto.getRandomValues(r);for(const x of r)c+=A[x%A.length];return c}
+function startListeners(){
+  R().onSnapshot(d=>{rest=d.exists?{id:d.id,...d.data()}:null;render()},()=>{});
+  R().collection('members').onSnapshot(s=>{members={};for(const d of s.docs)members[d.id]=d.data();render()},()=>{});
+  R().collection('catalog').onSnapshot(s=>{cat=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
+  R().collection('sandwich').onSnapshot(s=>{const n={};for(const d of s.docs)n[d.id]=d.data();for(const k in sandPend)if(sands[k]&&!n[k])n[k]=sands[k];sands=n;render()},()=>{});
+  R().collection('prep').onSnapshot(s=>{preps=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
+  R().collection('stock').onSnapshot(s=>{
+    const was=loaded,next={};for(const d of s.docs){const x=d.data();if(typeof x.qty==='number')next[d.id]=x}
+    for(const id in pend)if(stock[id]&&!next[id]&&stock[id].qty>0)next[id]=stock[id];
+    stock=next;
+    if(was&&APP_ROLE==='admin')for(const ch of s.docChanges()){const d=ch.doc.data();if(ch.type!=='removed'&&d&&d.by!==me&&d.status==='requested'&&d.qty>0){const it=cat.find(i=>i.id===ch.doc.id);if(it)toast(`🔔 ${memberName(d.by)?memberName(d.by)+': ':''}${nm(it)} ${fmt(d.qty)} ${un(it)}`)}}
+    loaded=true;render();
+  },()=>toast(T('lost')));
+}
+const stageWrap=(title,inner)=>`<div class="lock"><h1>${esc(title)}</h1>${inner}<p style="margin-top:20px">${langSel()}</p></div>`;
+function stageHTML(){
+  if(st.stage==='join')return stageWrap(T('appS'),`<p style="font-weight:700;color:var(--acc);margin:-6px 0 4px">${T('joinT')}</p>`+`<p>${T('joinNote')}</p><form id="joinForm" class="codes" autocomplete="off">
+    <label>${T('joinCode')}<input id="jn-code" dir="ltr" required maxlength="8" value="${esc(st.jcode||'')}" style="text-transform:uppercase;letter-spacing:.15em;font-size:22px;text-align:center"></label>
+    <label>${T('yourName')}<input id="jn-name" required maxlength="30" value="${esc(st.jname||ls.get('pro-name','')||'')}"></label>
+    <div class="err">${esc(st.auth.err)}</div><button class="btn" type="submit">${T('joinB')}</button></form>`);
+  return stageWrap(T('appS'),`<p>${T('connecting')}</p>`);
+}
+function openRestaurant(id){rid=id;ls.set('pro-rid',id);st.stage=null;st.role='staff';startListeners();render()}
+async function joinRestaurant(code,name){
+  const j=await db.collection('joinCodes').doc(code).get();if(!j.exists)throw {code:'bad'};
+  const r=j.data().rid;rid=r;await R().collection('members').doc(me).set({name,role:'staff',code,at:Date.now()});ls.set('pro-name',name);openRestaurant(r)}
+async function tryCode(){
+  const h=await hash(st.entry);st.entry='';
+  if(APP_ROLE==='admin'&&h===codes.admin)st.role='admin';else if(APP_ROLE==='staff'&&h===codes.staff)st.role='staff';
+  else{st.err=T('wrong');render();const l=$('lock');l&&l.classList.add('shake');return}
+  st.err='';ls.set('inv-role-'+APP_ROLE,st.role);render();
+}
+
+app.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.k){const k=b.dataset.k;st.err='';
+    if(k==='del')st.entry=st.entry.slice(0,-1);else if(k==='go'){if(st.entry.length>=4)return tryCode()}else if(st.entry.length<8)st.entry+=k;
+    render();
+    if(k!=='go'&&k!=='del'&&st.entry.length>=4){const h=await hash(st.entry);if(h===(APP_ROLE==='admin'?codes.admin:codes.staff))tryCode()}return}
+  if(b.dataset.sd){const [f,dl]=b.dataset.sd.split(':');const k=b.closest('[data-sk]').dataset.sk;const cur=(sands[k]&&sands[k][f])||0;setSand(k,f,cur+(+dl));return}
+  if(b.dataset.act==='sumClose'){st.sumOpen=false;render();return}
+  if(b.dataset.act==='sumOpen'){st.sumOpen=true;render();return}
+  if(b.dataset.act==='notif'){enableNotif();return}
+  if(b.dataset.view){st.view=b.dataset.view;render();return}
+  if(b.hasAttribute('data-pdel')){const id=b.closest('[data-pid]').dataset.pid;if(confirmId==='p'+id){confirmId=null;if(db)R().collection('prep').doc(id).delete().catch(()=>toast(T('notSaved')))}else{confirmId='p'+id;render()}return}
+  if(b.id==='clearDone'){for(const p of preps.filter(x=>x.done&&x.section===st.sec))db&&R().collection('prep').doc(p.id).delete().catch(()=>{});return}
+  if(b.dataset.act==='logout'){if(APP_ROLE==='admin'){firebase.auth().signOut().then(()=>location.reload())}else{ls.set('pro-rid',null);location.reload()}return}
+  if(b.dataset.sec){st.sec=b.dataset.sec;ls.set('inv-sec',st.sec);confirmId=null;render();return}
+  if(b.dataset.freq){st.freq=b.dataset.freq;confirmId=null;render();return}
+  if(b.dataset.tab){st.tab=b.dataset.tab;st.err='';confirmId=null;render();return}
+  if(b.id==='exportBtn'){const blob=new Blob([JSON.stringify({app:'restaurant-stock',v:1,at:Date.now(),cat,stock,codes},null,1)],{type:'application/json'});const a=document.createElement('a');const d=new Date();a.href=URL.createObjectURL(blob);a.download=`restaurant-backup-${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);return}
+  const row=b.closest('[data-id]');const it=row&&cat.find(i=>i.id===row.dataset.id);
+  if(b.dataset.d&&it){setQty(it.id,Math.max(0,Q(it.id)+(+b.dataset.d)));return}
+  if(b.dataset.x&&it){if(b.dataset.x==='ordered')write('stock',it.id,{...S(it.id),status:'ordered'});else delStock(it.id);return}
+  if(b.hasAttribute('data-del')&&it){if(confirmId===it.id){confirmId=null;remove(it.id)}else{confirmId=it.id;render()}return}
+  if(b.id==='copy'){const v=view().filter(i=>Q(i.id)>0);const d=new Date();
+    const txt=`${T('orderOf')} ${SECN(st.sec)} (${FRN(st.freq)}) ${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}\n`+v.map(i=>`• ${nm(i)}: ${fmt(Q(i.id))} ${un(i)}`).join('\n');
+    try{await navigator.clipboard.writeText(txt);toast(T('copied'))}catch(err){toast(T('copyFail'))}}
+});
+app.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset&&t.dataset.sf){setSand(t.closest('[data-sk]').dataset.sk,t.dataset.sf,t.value);return}
+  if(t.hasAttribute&&t.hasAttribute('data-pdone')){const id=t.closest('[data-pid]').dataset.pid;const p=preps.find(x=>x.id===id);if(p&&db){const body={text:p.text,section:p.section,at:p.at||Date.now(),by:p.by||'',done:t.checked};if(p.texts)body.texts=p.texts;if(t.checked){body.doneAt=Date.now();body.doneBy=me||''}R().collection('prep').doc(id).set(body).catch(()=>toast(T('notSaved')))}return}
+  if(t.id==='langSel'){lang=t.value;ls.set('inv-lang',lang===devLang?null:lang);render();return}
+  if(t.id==='a-unit'){st.lastUnit=t.value;return}
+  if(t.id==='importFile'&&t.files&&t.files[0]){t.files[0].text().then(txt=>{const d=JSON.parse(txt);if(d.app!=='restaurant-stock'||!Array.isArray(d.cat))throw 0;cat=d.cat;stock=d.stock||{};codes=d.codes||codes;L.save();toast(T('restored'));render()}).catch(()=>toast(T('badFile')));return}
+  const row=t.closest('[data-id]');const it=row&&cat.find(i=>i.id===row.dataset.id);if(!it)return;
+  if(t.hasAttribute('data-q'))setQty(it.id,t.value);
+  if(t.hasAttribute('data-unit'))write('catalog',it.id,catBody({...it,unit:t.value}));
+});
+app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input[data-q]'))e.target.blur()});
+app.addEventListener('submit',async e=>{
+  e.preventDefault();const f=e.target;
+  if(f.id==='joinForm'){const code=$('jn-code').value.trim().toUpperCase(),name=$('jn-name').value.trim();if(!code||!name)return;st.jcode=code;st.jname=name;st.auth.err='';
+    joinRestaurant(code,name).catch(e=>{st.auth.err=(e&&e.code==='bad')?T('badCode'):T('authErr')+((e&&(e.code||e.message))||'');render()});return}
+  if(f.id==='prepForm'){const v=$('p-text').value.trim();if(!v||!db)return;const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    const doc={text:v.slice(0,200),section:st.sec,done:false,at:Date.now(),by:me||''};$('p-text').value='';$('p-text').focus();
+    R().collection('prep').doc(id).set(doc).catch(()=>toast(T('notSaved')));
+    if(window.aiTranslate)window.aiTranslate(v,'prep').then(r=>{if(Object.keys(r.names).length)R().collection('prep').doc(id).update({text:r.fixed.slice(0,200),texts:r.names}).catch(()=>{})}).catch(()=>{});
+    return}
+  if(f.id==='addForm'){const name=$('a-name').value.trim(),unit=$('a-unit').value;if(!name)return;
+    if(view().some(i=>i.name===name||nm(i)===name)){toast(T('exists'));return}
+    st.lastUnit=unit;
+    const names={};for(const l of Object.keys(LANGS)){const v=$('a-n-'+l).value.trim();if(v)names[l]=v}
+    const id='i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    await write('catalog',id,catBody({section:st.sec,freq:st.freq,name,unit,names:Object.keys(names).length?names:undefined}));
+    const n=$('a-name');if(n)n.focus();return}
+  if(f.id==='setupForm'||f.id==='codesForm'){
+    const a=$('c-admin').value.trim(),s=$('c-staff').value.trim();st.setup={a,s};
+    if(f.id==='setupForm'&&(!a||!s)){st.err=T('needBoth');render();return}
+    const next={admin:a?await hash(a):codes.admin,staff:s?await hash(s):codes.staff};
+    if(next.admin===next.staff){st.err=T('differ');render();return}
+    await write('config','codes',next);
+    if(!db)codes=next;
+    st.err='';st.setup={a:'',s:''};
+    if(f.id==='setupForm'){st.role='admin';ls.set('inv-role-'+APP_ROLE,'admin')}else toast(T('saved'));
+    render();
+  }
+});
+setInterval(()=>{if(st.role==='admin'&&st.tab==='alerts')render()},60000);
+render();
+
+canEdit=true;render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+(async()=>{
+  if(!window.FIREBASE_CONFIG||!window.firebase){app.innerHTML=`<div class="lock"><h1>${T('appS')}</h1><p>${T('noFb')}</p></div>`;return}
+  try{firebase.initializeApp(window.FIREBASE_CONFIG);const cred=await Promise.race([firebase.auth().signInAnonymously(),new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout: auth'}),15000))]);me=cred.user&&cred.user.uid}
+  catch(e){app.innerHTML=`<div class="lock"><h1>${T('appS')}</h1><p>${T('offline')}</p><p class="note" dir="ltr">${esc((e&&(e.code||e.message))||'error')}</p><button class="btn" onclick="location.reload()">↻</button></div>`;return}
+  db=firebase.firestore();ready=true;codes={};
+  try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+  const saved=ls.get('pro-rid',null);
+  if(saved){rid=saved;try{const m=await R().collection('members').doc(me).get();if(m.exists){openRestaurant(saved);return}}catch(e){}}
+  rid=null;st.stage='join';render();
+})();
+}
+</script>
+</body>
+</html>
