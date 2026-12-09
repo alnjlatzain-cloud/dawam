@@ -96,6 +96,9 @@ service cloud.firestore {
                     && d().status in ['open', 'answered', 'closed'];
       allow delete: if false;
     }
+    match /dawam_staff/{id} { allow read, write: if signedIn(); }
+    match /dawam_shifts/{id} { allow read, write: if signedIn(); }
+    match /dawam_settings/{id} { allow read, write: if signedIn(); }
     match /{col}/{id} {
       allow read, write: if signedIn() && col in ['catalog', 'stock', 'prep', 'sandwich', 'history', 'config'];
     }
