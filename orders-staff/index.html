@@ -168,12 +168,12 @@ function toast(t){const el=$('toast');el.textContent=t;el.hidden=false;clearTime
 
 const L={load(){const d=ls.get('inv-local2',{});cat=d.cat||[];stock=d.stock||{};codes=d.codes||null},save(){ls.set('inv-local2',{cat,stock,codes})}};
 async function write(colName,id,body){
-  if(db){try{await db.collection(colName).doc(id).set(body);return true}catch(e){toast(e&&e.code==='invalid_argument'?T('noPerm'):T('notSaved'));return false}}
+  if(db){db.collection(colName).doc(id).set(body).catch(e=>toast(e&&(e.code==='invalid_argument'||e.code==='permission-denied')?T('noPerm'):T('notSaved')));return true}
   if(colName==='catalog'){const i=cat.findIndex(x=>x.id===id);if(i<0)cat.push({id,...body});else cat[i]={id,...body}}else if(colName==='stock')stock[id]=body;else codes=body;L.save();render();return true;
 }
-async function delStock(id){if(db){try{await db.collection('stock').doc(id).delete()}catch(e){toast(T('notSaved'))}}else{delete stock[id];L.save();render()}}
+async function delStock(id){if(db){db.collection('stock').doc(id).delete().catch(()=>toast(T('notSaved')))}else{delete stock[id];L.save();render()}}
 async function remove(id){
-  if(db){try{await db.collection('catalog').doc(id).delete();await db.collection('stock').doc(id).delete()}catch(e){toast(T('notSaved'))}}
+  if(db){db.collection('catalog').doc(id).delete().catch(()=>toast(T('notSaved')));db.collection('stock').doc(id).delete().catch(()=>{})}
   else{cat=cat.filter(x=>x.id!==id);delete stock[id];L.save();render()}
 }
 const catBody=it=>{const b={section:it.section,freq:it.freq,name:it.name,unit:it.unit||''};if(it.cat)b.cat=it.cat;if(it.names)b.names=it.names;return b};
@@ -399,7 +399,7 @@ canEdit=true;render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 (async()=>{
   if(!window.FIREBASE_CONFIG||!window.firebase){app.innerHTML=`<div class="lock"><h1>${T(APP_ROLE==='admin'?'appA':'appS')}</h1><p>${T('noFb')}</p></div>`;return}
-  try{firebase.initializeApp(window.FIREBASE_CONFIG);const cred=await Promise.race([firebase.auth().signInAnonymously(),new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout: auth'}),15000))]);me=cred.user&&cred.user.uid}catch(e){app.innerHTML=`<div class="lock"><h1>${T(APP_ROLE==='admin'?'appA':'appS')}</h1><p>${T('offline')}</p><p class="note" dir="ltr">${esc((e&&(e.code||e.message))||'error')}</p><button class="btn" onclick="location.reload()">↻</button></div>`;return}
+  try{firebase.initializeApp(window.FIREBASE_CONFIG);const au=firebase.auth();const saved=await new Promise(r=>{const un=au.onAuthStateChanged(x=>{un();r(x)})});if(saved){me=saved.uid}else{const cred=await Promise.race([au.signInAnonymously(),new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout: auth'}),15000))]);me=cred.user&&cred.user.uid}}catch(e){app.innerHTML=`<div class="lock"><h1>${T(APP_ROLE==='admin'?'appA':'appS')}</h1><p>${T('offline')}</p><p class="note" dir="ltr">${esc((e&&(e.code||e.message))||'error')}</p><button class="btn" onclick="location.reload()">↻</button></div>`;return}
   db=firebase.firestore();
   try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
   const t=setTimeout(()=>{if(!ready){ready=true;render();toast(T('offline'))}},10000);
