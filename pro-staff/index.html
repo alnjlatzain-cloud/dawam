@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mise en Stock · المطبخ</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#2f7d4f">
+<meta name="theme-color" content="#143d3b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mise en Stock">
@@ -115,12 +115,62 @@ input:focus,button:focus-visible,select:focus{outline:2px solid var(--acc);outli
 :root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 .backup{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .toast{position:fixed;inset-inline:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));margin:0 auto;width:min(92vw,420px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:700;z-index:5}
+/* Mise en Stock — shared Dawam visual language */
+:root{--bg:light-dark(#f5f4ef,#102321);--ink:light-dark(#172c2a,#e9f2ee);--mute:light-dark(#536c67,#a7c3bb);--line:light-dark(#dce5de,#39544f);--panel:light-dark(#eaf2ed,#203b36);--req:light-dark(#a7432a,#ffad91);--reqbg:light-dark(#fff0e6,#4a2b22);--ord:light-dark(#215e80,#a6d9fc);--k:light-dark(#143d3b,#8ac5b9);--b:light-dark(#75513d,#e7b894);--card:light-dark(#fff,#18332f);--acc:var(--k)}
+body{font-family:"Cairo","IBM Plex Sans Arabic",system-ui,sans-serif;line-height:1.55}
+.wrap{max-width:820px;padding-top:16px;padding-bottom:100px}
+header{margin-bottom:20px;padding:18px;border:0;border-radius:22px;gap:12px;background:#143d3b;color:#fff;box-shadow:0 10px 24px #143d3b19;align-items:flex-start}
+header h1{font-size:clamp(20px,4.4vw,27px);overflow-wrap:anywhere;line-height:1.25}
+header h1 small{color:#d2e8de;font-size:13px;font-weight:600;line-height:1.5}
+header .hr{align-items:center;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
+header .link{color:#fff;text-decoration:none;background:#ffffff1a;border-radius:10px;font-size:13px}
+header select{color:#fff;background:#24534e;border-color:#ffffff30;max-width:112px;font-size:13px}
+header select option{background:#143d3b;color:white}
+.brand-title{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-mark{width:44px;height:44px;object-fit:contain;flex:0 0 44px;border-radius:13px;background:#fff}
+.lock{background:var(--card);border:1px solid var(--line);border-radius:26px;box-shadow:0 12px 40px #143d3b14;padding:26px 20px;max-width:420px;margin:6vh auto}
+.lock:before{content:"";display:block;width:52px;height:52px;background:url("icon-192.png") center/cover;border-radius:14px;margin:0 auto 15px}
+.lock h1{font-size:29px;letter-spacing:-.03em}
+.codes,form.add,form.edit,.sand,.bulk,.empty{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:0 4px 16px #143d3b08}
+form.edit{border-color:var(--acc)}
+.big2{gap:10px}
+.big2 button,.btn,.step,.pad button{border-radius:13px}
+.big2 button{background:var(--card);border-width:1px;min-height:54px}
+.big2.f button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.btn{white-space:normal;line-height:1.4;padding:11px 16px;min-height:46px;color:var(--bg)}
+.btn.g{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.list{display:grid;gap:8px}
+.item,.al,.erow,.prep{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px;margin:0}
+.item.on{background:var(--reqbg);border-color:var(--req)}
+.item b{font-size:17px}
+.cath{border:0;border-radius:10px;color:var(--acc);padding:10px 12px;background:var(--panel);margin-top:8px}
+.step button{width:44px}
+.step input{width:3.3em;background:transparent}
+.tabs{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:7px;gap:6px;margin:0 0 18px;box-shadow:0 2px 12px #143d3b0a}
+.tabs button{border:0;border-radius:12px;padding:10px 6px;min-height:48px;line-height:1.35;overflow-wrap:anywhere}
+.tabs button[aria-pressed=true]{background:var(--acc);color:var(--bg)}
+.staff-tabs{grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;bottom:calc(10px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:min(94vw,780px);z-index:6;box-shadow:0 10px 32px #143d3b2b;margin:0}
+.staff-tabs button{font-size:12px;display:grid;justify-items:center;align-content:center;gap:3px;min-height:54px}
+.nav-ico{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.modal{background:#102321a0;backdrop-filter:blur(4px);padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px));z-index:10}
+.modal .box{max-width:520px;max-height:85dvh;border-radius:24px;padding:24px;box-shadow:0 12px 60px #10232150;overscroll-behavior:contain}
+.toast{bottom:calc(88px + env(safe-area-inset-bottom,0px));z-index:12;box-shadow:0 8px 22px #10232140}
+.qty .u{font-size:14px}
+.supplier-bulk{display:grid;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0}
+.bulk-item-select{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:14px;color:var(--mute)}
+.bulk-item-select input{width:24px;height:24px;min-height:24px;accent-color:var(--acc)}
+.bulk-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bulk-bar>.btn{flex:1}
+@media(max-width:450px){header{padding:14px;align-items:flex-start;flex-wrap:wrap}header .hr{margin-inline-start:auto} .item{grid-template-columns:minmax(0,1fr) auto}.qty{gap:4px;flex-wrap:wrap;justify-content:flex-end}.qty .u{width:100%;text-align:end;min-width:0}.step button{width:36px;height:44px}.step input{width:2.6em;height:44px}.item b{font-size:16px}.tabs:not(.staff-tabs){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:320px){.item{grid-template-columns:1fr}.qty{justify-content:flex-start}.qty .u{width:auto}.staff-tabs button{font-size:11px}}
+@media(print){header,.tabs,.toast{display:none!important}.wrap{padding:0!important}}
+
 </style>
 </head>
 <body>
 <div class="wrap" id="wrap">
   <div id="app"><p class="note">…</p></div>
-  <div class="toast" id="toast" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -136,8 +186,8 @@ const app=$('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const LANGS={ar:'العربية',fr:'Français',en:'English'};
-const devLang=(navigator.languages||[navigator.language||'en']).map(l=>String(l).slice(0,2).toLowerCase()).find(l=>LANGS[l])||'en';
-let lang=ls.get('inv-lang',null)||devLang;
+let devLang=(navigator.languages||[navigator.language||'en']).map(l=>String(l).slice(0,2).toLowerCase()).find(l=>LANGS[l])||'en';
+let langPref=ls.get('inv-lang',null);let lang=LANGS[langPref]?langPref:devLang;
 
 const UNITS={kg:{ar:'كيلو',fr:'kg',en:'kg'},pc:{ar:'حبة',fr:'pièce',en:'piece'},g:{ar:'غرام',fr:'g',en:'g'},l:{ar:'لتر',fr:'litre',en:'litre'},box:{ar:'علبة',fr:'boîte',en:'box'},carton:{ar:'كرتونة',fr:'carton',en:'carton'},bunch:{ar:'ربطة',fr:'botte',en:'bunch'},bag:{ar:'كيس',fr:'sac',en:'bag'},bottle:{ar:'قنينة',fr:'bouteille',en:'bottle'},crate:{ar:'صندوق',fr:'cagette',en:'crate'},bucket:{ar:'دلو',fr:'seau',en:'bucket'},jar:{ar:'قطرميز',fr:'bocal',en:'jar'},halfkg:{ar:'نص كيلو',fr:'500 g',en:'half kilo'},bidon:{ar:'بيدون',fr:'bidon',en:'jerrycan'}};
 const TX={
@@ -150,7 +200,7 @@ const FRN=f=>T(f==='daily'?'d':'m');
 const nm=it=>(it.names&&it.names[lang])||it.name;
 const un=it=>UNITS[it.unit]?UNITS[it.unit][lang]:(it.unit||'');
 const needsTr=it=>!it.names||Object.keys(LANGS).some(l=>!it.names[l]);
-function applyLang(){const w=$('wrap');w.dir=lang==='ar'?'rtl':'ltr';w.lang=lang;document.documentElement.lang=lang}
+function applyLang(){const w=$('wrap');w.dir=lang==='ar'?'rtl':'ltr';w.lang=lang;document.documentElement.lang=lang;document.documentElement.dir=w.dir}
 
 let st={stage:'loading',auth:{mode:'login',email:'',err:''},view:'orders',psec:null,sumOpen:false,role:null,sec:ls.get('inv-sec','kitchen'),freq:'daily',tab:'alerts',entry:'',err:'',setup:{a:'',s:''},busy:false,lastUnit:'kg'};
 let rid=null,rest=null,members={};const R=()=>db.collection('restaurants').doc(rid);
@@ -159,7 +209,7 @@ const shopName=()=>(rest&&rest.name)||'';
 let reports=[];
 let preps=[],cat=[],stock={},codes=null,db=null,me=null,canEdit=false,ready=false,confirmId=null,loaded=false,samplerP=null;
 const S=id=>stock[id]||{qty:0};
-const Q=id=>{const s=S(id);return s.qty>0?s.qty:0};
+const Q=id=>pendingQty.has(id)?pendingQty.get(id).qty:Math.max(0,+S(id).qty||0);
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)&&n>=0?Math.round(n*100)/100:0};
 const fmt=n=>Number.isInteger(n)?String(n):String(+n.toFixed(2));
 const ago=t=>{if(!t)return'';const m=Math.round((Date.now()-t)/60000);if(m<1)return T('now');if(m<60)return T('minAgo')(m);const h=Math.round(m/60);if(h<24)return T('hAgo')(h);return new Date(t).toLocaleDateString(lang)};
@@ -183,14 +233,28 @@ async function remove(id){
   else{cat=cat.filter(x=>x.id!==id);delete stock[id];L.save();render()}
 }
 const catBody=it=>{const b={section:it.section,freq:it.freq,name:it.name,unit:it.unit||''};if(it.cat)b.cat=it.cat;if(it.names)b.names=it.names;return b};
-// staff quantity: save after a short pause
-const pend={};
+// Send only confirmed requests; preserve ordered entries and avoid stale debounced writes.
+const pend={},pendingQty=new Map(),savingQty=new Set();let qtySeq=0;
+function stockMsg(ar,fr,en){return lang==='ar'?ar:lang==='fr'?fr:en}
 function setQty(id,q){
-  q=num(q);stock[id]={...S(id),qty:q};render();
-  clearTimeout(pend[id]);pend[id]=setTimeout(async()=>{
-    if(q>0){if(await write('stock',id,{qty:q,status:'requested',by:me||'',at:Date.now()}))toast(T('sent'))}
-    else delStock(id);
-  },900);
+  if(!db||st.role!=='staff'||!rid||!me||!cat.some(i=>i.id===id))return;
+  if(S(id).status==='ordered'){toast(stockMsg('تم طلب هذا الصنف بالفعل','Article déjà commandé','Already ordered'));return}
+  q=Math.min(100000,num(q));
+  pendingQty.set(id,{qty:q,seq:++qtySeq,scope:rid,uid:me});render();
+  clearTimeout(pend[id]);pend[id]=setTimeout(()=>flushQty(id),600);
+}
+async function flushQty(id){
+  if(savingQty.has(id))return;const p=pendingQty.get(id);if(!p)return;
+  if(p.scope!==rid||p.uid!==me||st.role!=='staff'){pendingQty.delete(id);delete pend[id];return}
+  savingQty.add(id);const ref=R().collection('stock').doc(id);
+  try{
+    await db.runTransaction(async tx=>{const current=await tx.get(ref);
+      if(current.exists&&current.data().status==='ordered')throw Error('already-ordered');
+      if(p.qty>0)tx.set(ref,{qty:p.qty,status:'requested',by:p.uid,at:Date.now()});else if(current.exists)tx.delete(ref);
+    });
+    if(pendingQty.get(id)?.seq===p.seq){pendingQty.delete(id);toast(T('sent'))}
+  }catch(e){if(pendingQty.get(id)?.seq===p.seq){pendingQty.delete(id);toast(e.message==='already-ordered'?stockMsg('تم طلب الصنف بالفعل، لم يتغير','Article déjà commandé, aucune modification','Already ordered; no change'):T('notSaved'))}}
+  finally{delete pend[id];savingQty.delete(id);if(pendingQty.has(id))flushQty(id);render()}
 }
 
 const CATS=['veg','meat','dairy','spices','food','cleaning','other'];
@@ -208,7 +272,7 @@ const view=()=>cat.filter(i=>i.section===st.sec&&i.freq===st.freq).sort((a,b)=>C
 const reqs=()=>cat.filter(i=>Q(i.id)>0);
 const newReqs=()=>cat.filter(i=>Q(i.id)>0&&S(i.id).status!=='ordered');
 
-function langSel(){return `<select id="langSel" aria-label="${T('language')}">${Object.entries(LANGS).map(([k,v])=>`<option value="${k}"${k===lang?' selected':''}>${v}</option>`).join('')}</select>`}
+function langSel(){return `<select id="langSel" aria-label="${T('language')}">${[['auto','Auto'],...Object.entries(LANGS)].map(([k,v])=>`<option value="${k}"${(langPref||'auto')===k?' selected':''}>${v}</option>`).join('')}</select>`}
 function render(){
   const a=document.activeElement,keep=a&&a.matches&&a.matches('input[data-q]')?a.closest('[data-id]')?.dataset.id:null;
   applyLang();
@@ -236,20 +300,21 @@ function lockHTML(){
   <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button data-k="del" aria-label="⌫">⌫</button><button data-k="0">0</button><button data-k="go" aria-label="OK">✓</button></div>
   <p style="margin-top:20px">${langSel()}</p></div>`;
 }
-const head=()=>`<header><h1>${esc(shopName()||T(APP_ROLE==='admin'?'appA':'appS'))}<small>${st.role==='admin'?T('admin'):esc((members[me]&&members[me].name)||T('staff'))}</small></h1><div class="hr">${langSel()}<button class="link" data-act="logout">${T('leave')}</button></div></header>`;
+const head=()=>`<header><div class="brand-title"><img class="brand-mark" src="icon-192.png" alt=""><h1>${esc(shopName()||T(APP_ROLE==='admin'?'appA':'appS'))}<small>${st.role==='admin'?T('admin'):esc((members[me]&&members[me].name)||T('staff'))}</small></h1></div><div class="hr">${langSel()}<button class="link" data-act="logout">${T('leave')}</button></div></header>`;
 const secHTML=()=>`<div class="big2">${['kitchen','bar'].map(s=>`<button data-sec="${s}" aria-pressed="${st.sec===s}">${SECN(s)}</button>`).join('')}</div>
   <div class="big2 f">${['daily','monthly'].map(f=>{const n=cat.filter(i=>i.section===st.sec&&i.freq===f&&Q(i.id)>0).length;return `<button data-freq="${f}" aria-pressed="${st.freq===f}">${T(f)}${n?`<span class="n">(${n} ${T('reqd')})</span>`:''}</button>`}).join('')}</div>`;
 
+function navIcon(k){const paths={orders:'<path d="M4 5h16v15H4zM8 3v4m8-4v4M8 11h8m-8 4h6"/>',prep:'<path d="M5 5h14v14H5zM8 12l2 2 6-6"/>',sand:'<path d="M4 9l8-5 8 5-8 5zM4 9v7l8 5 8-5V9M12 14v7"/>',report:'<path d="M4 5h16v12H9l-5 4zM12 8v4m0 2h.01"/>'};return '<svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true">'+paths[k]+'</svg>'}
 function staffHTML(){
   const v=view();
   const np=prepFor(st.sec).filter(p=>!p.done).length;
-  const vt=`<div class="tabs">${[['orders',T('ordersT')],['prep',`${T('prepT')}${np?`<span class="badge">${np}</span>`:''}`],['sand',T('sandT')],['report','⚠️ '+T('rpT')]].map(([k,t])=>`<button data-view="${k}" aria-pressed="${st.view===k}">${t}</button>`).join('')}</div>`;
+  const vt=`<div class="tabs staff-tabs" role="navigation" aria-label="Mise en Stock">${[['orders',T('ordersT')],['prep',`${T('prepT')}${np?`<span class="badge">${np}</span>`:''}`],['sand',T('sandT')],['report','⚠️ '+T('rpT')]].map(([k,t])=>`<button data-view="${k}" aria-pressed="${st.view===k}">${navIcon(k)}<span>${t}</span></button>`).join('')}</div>`;
   if(st.view==='report')return head()+vt+staffReportHTML();
   if(st.view==='sand')return head()+vt+sandHTML();
   if(st.view==='prep')return head()+vt+`<div class="big2">${['kitchen','bar'].map(s=>`<button data-sec="${s}" aria-pressed="${st.sec===s}">${SECN(s)}</button>`).join('')}</div><form class="add" id="prepForm" autocomplete="off" style="grid-template-columns:1fr"><label>${T('prepNote')}<input id="p-text" required maxlength="200" placeholder="${T('prepPh')}"></label><button class="btn" type="submit">${T('prepAdd')}</button></form>`+prepListHTML(st.sec,false)+`<p style="margin-top:18px"><button class="btn g" data-act="sumOpen">${T('showSum')}</button></p>`+notifBtn();
-  return head()+vt+secHTML()+`<p class="note">${T('staffNote')}</p><ul class="list">${v.length?groupBy(v).map(([gk,GL])=>`<li class="cath">${esc(CATN(gk))} (${GL.length})</li>`+GL.map(it=>{const s=S(it.id),q=Q(it.id);
-    return `<li class="item${q?' on':''}" data-id="${esc(it.id)}"><div><b>${esc(nm(it))}</b>${q?(s.status==='ordered'?`<span class="tag o">${T('waiting')}</span>`:`<span class="tag">${T('requested')}</span>`):''}</div>
-    <div class="qty"><div class="step"><button data-d="-1" aria-label="−">−</button><input data-q type="text" inputmode="decimal" value="${fmt(q)}" aria-label="${esc(nm(it))}"><button data-d="1" aria-label="+">+</button></div><span class="u">${esc(un(it))}</span></div></li>`}).join('')).join('')
+  return head()+vt+secHTML()+`<p class="note">${T('staffNote')}</p><ul class="list">${v.length?groupBy(v).map(([gk,GL])=>`<li class="cath">${esc(CATN(gk))} (${GL.length})</li>`+GL.map(it=>{const s=S(it.id),q=Q(it.id),locked=s.status==='ordered',disabled=locked?' disabled aria-disabled="true"':'';
+    return `<li class="item${q?' on':''}" data-id="${esc(it.id)}"><div><b>${esc(nm(it))}</b>${pendingQty.has(it.id)?'<small class="note">'+stockMsg('بانتظار الحفظ','Enregistrement en cours','Saving…')+'</small>':''}${q?(s.status==='ordered'?`<span class="tag o">${T('waiting')}</span>`:`<span class="tag">${T('requested')}</span>`):''}</div>
+    <div class="qty"><div class="step"><button data-d="-1" aria-label="−"${disabled}>−</button><input data-q type="text" inputmode="decimal" value="${fmt(q)}" aria-label="${esc(nm(it))}"${disabled}><button data-d="1" aria-label="+"${disabled}>+</button></div><span class="u">${esc(un(it))}</span></div></li>`}).join('')).join('')
     :`<li class="empty"><b>${T('noItems')}</b>${T('adminAdds')}</li>`}</ul>`;
 }
 
@@ -300,21 +365,41 @@ function summaryText(){const r=reqs();const lines=[];
   const pp=preps.filter(p=>!p.done);if(pp.length){lines.push(T('sumPrep')+':');for(const p of pp)lines.push(`• ${ptx(p)} (${SECN(p.section)})`)}
   return lines.join('\n')}
 function summaryHTML(){const r=reqs(),pp=preps.filter(p=>!p.done);
-  return `<div class="modal" id="sumModal"><div class="box"><h2>${T('sumT')}</h2>
+  return `<div class="modal" id="sumModal"><div class="box" role="dialog" aria-modal="true"><h2>${T('sumT')}</h2>
   <h3>${T('sumOrders')} (${r.length})</h3>${r.length?`<ul>${r.map(i=>`<li><b>${esc(nm(i))}</b>: ${fmt(Q(i.id))} ${esc(un(i))} · ${SECN(i.section)} · ${FRN(i.freq)}</li>`).join('')}</ul>`:`<p class="note">${T('nothing')}</p>`}
   <h3>${T('sandT')}</h3><ul>${sandList().map(([k,L])=>{const d=sands[k]||{};return `<li>${esc(sandN(L))}: ${T('sandLeft')} ${d.left||0} · ${T('sandNeed')} ${d.need||0}</li>`}).join('')}</ul>
   <h3>${T('sumPrep')} (${pp.length})</h3>${pp.length?`<ul>${pp.map(p=>`<li>${esc(ptx(p))} · ${SECN(p.section)}</li>`).join('')}</ul>`:`<p class="note">${T('prepNone')}</p>`}
   <p><button class="btn" data-act="sumClose">${T('close')}</button></p></div></div>`}
-function checkEvening(){if(!ready||!st.role)return;const d=new Date();if(d.getHours()<23)return;const k=todayKey();if(ls.get('inv-sum-'+APP_ROLE,'')===k)return;
+function checkEvening(){if(!ready||st.role!=='admin')return;const d=new Date();if(d.getHours()<23)return;const k=todayKey();if(ls.get('inv-sum-'+APP_ROLE,'')===k)return;
   ls.set('inv-sum-'+APP_ROLE,k);st.sumOpen=true;render();
   try{if('Notification' in window&&Notification.permission==='granted'){const body=summaryText()||T('nothing');
     const opts={body:body.slice(0,900),icon:'icon-192.png',tag:'evening-'+k};
     if(navigator.serviceWorker&&navigator.serviceWorker.ready)navigator.serviceWorker.ready.then(r=>r.showNotification(T('sumT'),opts)).catch(()=>new Notification(T('sumT'),opts));else new Notification(T('sumT'),opts)}}catch(e){}}
 setInterval(checkEvening,30000);
-async function enableNotif(){if(!('Notification' in window)){toast(T('notifNo'));return}try{const r=await Notification.requestPermission();toast(r==='granted'?T('notifOk'):T('notifNo'));render()}catch(e){toast(T('notifNo'))}}
+const MES_PUSH_VAPID_KEY='';
+let mesMessaging=null,mesDeviceRef=null;
+async function registerPush(){
+  if(!MES_PUSH_VAPID_KEY||!rid||!me||!db||!navigator.serviceWorker)return false;
+  const scope=rid,uid=me;
+  if(!firebase.messaging){await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js';script.onload=resolve;script.onerror=reject;document.head.appendChild(script)})}
+  if(!firebase.messaging.isSupported())return false;
+  mesMessaging=firebase.messaging();const sw=await navigator.serviceWorker.ready;
+  const token=await mesMessaging.getToken({vapidKey:MES_PUSH_VAPID_KEY,serviceWorkerRegistration:sw});
+  if(!token||scope!==rid||uid!==me)return false;
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));const id=[...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  const ref=db.collection('restaurants').doc(scope).collection('notificationDevices').doc(uid).collection('tokens').doc(id);
+  await ref.set({token,audience:APP_ROLE,at:Date.now()});mesDeviceRef=ref;return true
+}
+async function unregisterPush(){
+  if(mesDeviceRef)try{await mesDeviceRef.delete()}catch(e){}
+  if(mesMessaging)try{await mesMessaging.deleteToken()}catch(e){}
+  mesDeviceRef=null;mesMessaging=null;
+}
+async function enableNotif(){if(!('Notification' in window)){toast(T('notifNo'));return}try{const r=await Notification.requestPermission();if(r==='granted'&&MES_PUSH_VAPID_KEY){if(!await registerPush())throw Error('not registered')}toast(r==='granted'?T('notifOk'):T('notifNo'));render()}catch(e){toast(T('notifNo'))}}
+
 function prepListHTML(sec,admin){const L=prepFor(sec);
   return L.length?L.map(p=>`<div class="prep${p.done?' done':''}" data-pid="${esc(p.id)}"><input type="checkbox" data-pdone${p.done?' checked':''} aria-label="${T('prepDone')}"><span><span class="tx">${esc(ptx(p))}</span>${p.done&&p.doneAt?`<small>${T('prepDone')} · ${ago(p.doneAt)}</small>`:''}</span>${admin?`<button class="del${confirmId==='p'+p.id?' sure':''}" data-pdel>${confirmId==='p'+p.id?T('sure'):T('del')}</button>`:'<span></span>'}</div>`).join(''):`<div class="empty"><b>${T('prepNone')}</b>${T('prepNote')}</div>`}
-const notifBtn=()=>('Notification' in window)?(Notification.permission==='granted'?`<p class="note">🔔 ${T('notifOk')}</p>`:`<p><button class="btn g" data-act="notif">🔔 ${T('notifOn')}</button></p><p class="note">${T('notifNote')}</p>`):'';
+const notifBtn=()=>!MES_PUSH_VAPID_KEY?'' : ('Notification' in window)?(Notification.permission==='granted'?`<p class="note">🔔 ${T('notifOk')}</p>`:`<p><button class="btn g" data-act="notif">🔔 ${T('notifOn')}</button></p><p class="note">${T('notifNote')}</p>`):'';
 const sandList=()=>((rest&&rest.counters)||[]).map(c=>[c.id,{ar:c.name,fr:c.name,en:c.name}]);
 let sands={};
 const sandN=L=>L[lang]||L.en;
@@ -329,20 +414,24 @@ const sandPend={};
 function setSand(k,field,val){const d={...(sands[k]||{left:0,need:0})};d[field]=Math.max(0,Math.round(+val||0));sands[k]={...d,at:Date.now()};render();
   clearTimeout(sandPend[k]);sandPend[k]=setTimeout(()=>{if(db)R().collection('sandwich').doc(k).set({left:sands[k].left||0,need:sands[k].need||0,by:me||'',at:Date.now()}).catch(()=>toast(T('notSaved')))},700)}
 function genCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';const r=new Uint32Array(6);crypto.getRandomValues(r);for(const x of r)c+=A[x%A.length];return c}
+let stockSubscriptions=[];
+function listen(ref,cb){const un=ref.onSnapshot(cb,e=>{if(e?.code!=='permission-denied'){toast(T('lost'));return}
+  stockSubscriptions.splice(0).forEach(stop=>stop());for(const id in pend)clearTimeout(pend[id]);pendingQty.clear();
+  cat=[];stock={};preps=[];reports=[];members={};rest=null;sands={};rid=null;st.role=null;st.stage='join';ls.set('pro-rid',null);toast(T('noPerm'));render()});stockSubscriptions.push(un)}
 function startListeners(){
-  R().onSnapshot(d=>{rest=d.exists?{id:d.id,...d.data()}:null;render()},()=>{});
-  R().collection('members').onSnapshot(s=>{members={};for(const d of s.docs)members[d.id]=d.data();render()},()=>{});
-  R().collection('catalog').onSnapshot(s=>{cat=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
-  R().collection('sandwich').onSnapshot(s=>{const n={};for(const d of s.docs)n[d.id]=d.data();for(const k in sandPend)if(sands[k]&&!n[k])n[k]=sands[k];sands=n;render()},()=>{});
-  R().collection('reports').onSnapshot(s=>{reports=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
-  R().collection('prep').onSnapshot(s=>{preps=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
-  R().collection('stock').onSnapshot(s=>{
+  stockSubscriptions.splice(0).forEach(stop=>stop());
+  listen(R(),d=>{rest=d.exists?{id:d.id,...d.data()}:null;render()});
+  listen(R().collection('members'),s=>{members={};for(const d of s.docs)members[d.id]=d.data();render()});
+  listen(R().collection('catalog'),s=>{cat=s.docs.map(d=>({id:d.id,...d.data()}));render()});
+  listen(R().collection('sandwich'),s=>{const n={};for(const d of s.docs)n[d.id]=d.data();for(const k in sandPend)if(sands[k]&&!n[k])n[k]=sands[k];sands=n;render()});
+  listen(R().collection('reports'),s=>{reports=s.docs.map(d=>({id:d.id,...d.data()}));render()});
+  listen(R().collection('prep'),s=>{preps=s.docs.map(d=>({id:d.id,...d.data()}));render()});
+  listen(R().collection('stock'),s=>{
     const was=loaded,next={};for(const d of s.docs){const x=d.data();if(typeof x.qty==='number')next[d.id]=x}
-    for(const id in pend)if(stock[id]&&!next[id]&&stock[id].qty>0)next[id]=stock[id];
     stock=next;
     if(was&&APP_ROLE==='admin')for(const ch of s.docChanges()){const d=ch.doc.data();if(ch.type!=='removed'&&d&&d.by!==me&&d.status==='requested'&&d.qty>0){const it=cat.find(i=>i.id===ch.doc.id);if(it)toast(`🔔 ${memberName(d.by)?memberName(d.by)+': ':''}${nm(it)} ${fmt(d.qty)} ${un(it)}`)}}
     loaded=true;render();
-  },()=>toast(T('lost')));
+  });
 }
 const stageWrap=(title,inner)=>`<div class="lock"><h1>${esc(title)}</h1>${inner}<p style="margin-top:20px">${langSel()}</p></div>`;
 function stageHTML(){
@@ -352,7 +441,7 @@ function stageHTML(){
     <div class="err">${esc(st.auth.err)}</div><button class="btn" type="submit">${T('joinB')}</button></form>`);
   return stageWrap(T('appS'),`<p>${T('connecting')}</p>`);
 }
-function openRestaurant(id){rid=id;ls.set('pro-rid',id);st.stage=null;st.role='staff';startListeners();render()}
+function openRestaurant(id){rid=id;ls.set('pro-rid',id);st.stage=null;st.role='staff';if(new URLSearchParams(location.search).get('tab')==='prep')st.view='prep';startListeners();render();if(MES_PUSH_VAPID_KEY&&'Notification' in window&&Notification.permission==='granted')registerPush().catch(()=>{})}
 async function joinRestaurant(code,name){
   const j=await db.collection('joinCodes').doc(code).get();if(!j.exists)throw {code:'bad'};
   const r=j.data().rid;rid=r;await R().collection('members').doc(me).set({name,role:'staff',code,at:Date.now()});ls.set('pro-name',name);openRestaurant(r)}
@@ -381,7 +470,8 @@ app.addEventListener('click',async e=>{
   if(b.dataset.view){st.view=b.dataset.view;render();return}
   if(b.hasAttribute('data-pdel')){const id=b.closest('[data-pid]').dataset.pid;if(confirmId==='p'+id){confirmId=null;if(db)R().collection('prep').doc(id).delete().catch(()=>toast(T('notSaved')))}else{confirmId='p'+id;render()}return}
   if(b.id==='clearDone'){for(const p of preps.filter(x=>x.done&&x.section===st.sec))db&&R().collection('prep').doc(p.id).delete().catch(()=>{});return}
-  if(b.dataset.act==='logout'){if(APP_ROLE==='admin'){firebase.auth().signOut().then(()=>location.reload())}else{ls.set('pro-rid',null);location.reload()}return}
+  if(b.dataset.act==='logout'&&pendingQty.size){toast(stockMsg('انتظر تأكيد الحفظ','Attendez la confirmation','Wait for the save confirmation'));return}
+  if(b.dataset.act==='logout'){await unregisterPush();if(APP_ROLE==='admin'){firebase.auth().signOut().then(()=>location.reload())}else{ls.set('pro-rid',null);location.reload()}return}
   if(b.dataset.sec){st.sec=b.dataset.sec;ls.set('inv-sec',st.sec);confirmId=null;render();return}
   if(b.dataset.freq){st.freq=b.dataset.freq;confirmId=null;render();return}
   if(b.dataset.tab){st.tab=b.dataset.tab;st.err='';confirmId=null;render();return}
@@ -398,7 +488,7 @@ app.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset&&t.dataset.sf){setSand(t.closest('[data-sk]').dataset.sk,t.dataset.sf,t.value);return}
   if(t.hasAttribute&&t.hasAttribute('data-pdone')){const id=t.closest('[data-pid]').dataset.pid;const p=preps.find(x=>x.id===id);if(p&&db){const body={text:p.text,section:p.section,at:p.at||Date.now(),by:p.by||'',done:t.checked};if(p.texts)body.texts=p.texts;if(t.checked){body.doneAt=Date.now();body.doneBy=me||''}R().collection('prep').doc(id).set(body).catch(()=>toast(T('notSaved')))}return}
-  if(t.id==='langSel'){lang=t.value;ls.set('inv-lang',lang===devLang?null:lang);render();return}
+  if(t.id==='langSel'){langPref=LANGS[t.value]?t.value:null;lang=langPref||devLang;ls.set('inv-lang',langPref);render();return}
   if(t.id==='a-unit'){st.lastUnit=t.value;return}
   if(t.id==='importFile'&&t.files&&t.files[0]){t.files[0].text().then(txt=>{const d=JSON.parse(txt);if(d.app!=='restaurant-stock'||!Array.isArray(d.cat))throw 0;cat=d.cat;stock=d.stock||{};codes=d.codes||codes;L.save();toast(T('restored'));render()}).catch(()=>toast(T('badFile')));return}
   const row=t.closest('[data-id]');const it=row&&cat.find(i=>i.id===row.dataset.id);if(!it)return;
@@ -435,6 +525,7 @@ app.addEventListener('submit',async e=>{
     render();
   }
 });
+window.addEventListener('languagechange',()=>{devLang=(navigator.languages||[navigator.language||'en']).map(l=>String(l).slice(0,2).toLowerCase()).find(l=>LANGS[l])||'en';if(!langPref){lang=devLang;render()}});
 setInterval(()=>{if(st.role==='admin'&&st.tab==='alerts')render()},60000);
 render();
 
