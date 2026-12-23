@@ -681,16 +681,20 @@ async function reportPdf(btn){const G=reportGroups();if(!G.length)return;
     if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title})}catch(e){if(e&&e.name!=='AbortError')saveBlob(blob,fn)}}else saveBlob(blob,fn)}
   catch(e){toast(T('pdfFail'))}finally{if(btn){btn.disabled=false;btn.textContent=btn.dataset.label}}}
 function genCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';const r=new Uint32Array(6);crypto.getRandomValues(r);for(const x of r)c+=A[x%A.length];return c}
+let adminSubscriptions=[];let loginEpoch=0;
+function clearAdmin(){adminSubscriptions.splice(0).forEach(stop=>stop());rest=null;rid=null;members={};suppliers={};cat=[];sands={};reports=[];preps=[];stock={};loaded=false;tickets=[];selectedItems.clear();insightRows=null;insightScope='';st.role=null;}
 function startListeners(){
-  R().onSnapshot(d=>{rest=d.exists?{id:d.id,...d.data()}:null;render()},()=>{});
-  db.collection('support').where('ownerUid','==',me).onSnapshot(s=>{tickets=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
-  R().collection('suppliers').onSnapshot(s=>{suppliers={};for(const d of s.docs)suppliers[d.id]=d.data();render()},()=>{});
-  R().collection('members').onSnapshot(s=>{members={};for(const d of s.docs)members[d.id]=d.data();render()},()=>{});
-  R().collection('catalog').onSnapshot(s=>{cat=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
-  R().collection('sandwich').onSnapshot(s=>{const n={};for(const d of s.docs)n[d.id]=d.data();for(const k in sandPend)if(sands[k]&&!n[k])n[k]=sands[k];sands=n;render()},()=>{});
-  R().collection('reports').onSnapshot(s=>{reports=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
-  R().collection('prep').onSnapshot(s=>{preps=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
-  R().collection('stock').onSnapshot(s=>{
+  const epoch=loginEpoch, scope=rid;
+  const listen=(ref,fn,err)=>{const unsub=ref.onSnapshot(s=>{if(epoch===loginEpoch&&scope===rid)fn(s)},e=>{if(epoch!==loginEpoch||scope!==rid)return;if(e.code==='permission-denied'){clearAdmin();st.stage='auth';st.auth.err=T('authErr');render()}else err&&err(e)});adminSubscriptions.push(unsub)};
+  listen(R(),d=>{rest=d.exists?{id:d.id,...d.data()}:null;render()},()=>{});
+  listen(db.collection('support').where('ownerUid','==',me),s=>{tickets=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
+  listen(R().collection('suppliers'),s=>{suppliers={};for(const d of s.docs)suppliers[d.id]=d.data();render()},()=>{});
+  listen(R().collection('members'),s=>{members={};for(const d of s.docs)members[d.id]=d.data();render()},()=>{});
+  listen(R().collection('catalog'),s=>{cat=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
+  listen(R().collection('sandwich'),s=>{const n={};for(const d of s.docs)n[d.id]=d.data();for(const k in sandPend)if(sands[k]&&!n[k])n[k]=sands[k];sands=n;render()},()=>{});
+  listen(R().collection('reports'),s=>{reports=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
+  listen(R().collection('prep'),s=>{preps=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
+  listen(R().collection('stock'),s=>{
     const was=loaded,next={};for(const d of s.docs){const x=d.data();if(typeof x.qty==='number')next[d.id]=x}
     for(const id in pend)if(stock[id]&&!next[id]&&stock[id].qty>0)next[id]=stock[id];
     stock=next;
@@ -707,15 +711,20 @@ function stageHTML(){
     <label>${T('password')}<input id="au-pw" type="password" dir="ltr" autocomplete="${A.mode==='signup'?'new-password':'current-password'}" minlength="6" required placeholder="${T('pw6')}"></label>
     <div class="err">${esc(A.err)}</div><button class="btn" type="submit">${A.mode==='signup'?T('signup'):T('login')}</button></form>
     <p><button class="link" data-act="authMode">${A.mode==='signup'?T('haveAcc'):T('newAcc')}</button> · <button class="link" data-act="forgot">${T('forgot')}</button></p>`);
+  if(st.stage==='staffOnly')return stageWrap(T('appA'),`<p>${trUI('هذا الحساب للموظفين فقط','Ce compte est réservé aux employés','This account is for employees only')}</p><a class="btn g" href="../pro-staff/">${T('staffLink')}</a><button class="link" data-act="logout">${T('logout')}</button>`);
   if(st.stage==='create')return stageWrap(T('createT'),`<form id="createForm" class="codes" autocomplete="off">
     <label>${T('restName')}<input id="cr-name" required maxlength="60"></label>
     
     <div class="err">${esc(st.auth.err)}</div><button class="btn" type="submit">${T('createB')}</button></form><p><button class="link" data-act="logout">${T('signOut')}</button></p>`);
   return stageWrap(T('appA'),`<p>${T('connecting')}</p>`);
 }
-async function afterLogin(u){me=u.uid;st.stage='loading';render();
+let delegatedRole=null;
+async function afterLogin(u){const epoch=++loginEpoch;clearAdmin();me=u.uid;delegatedRole=null;st.stage='loading';render();
   try{const q=await db.collection('restaurants').where('ownerUid','==',u.uid).get();
-    if(q.empty){st.stage='create';render();return}
+    if(epoch!==loginEpoch)return;if(q.empty){
+      let access=null;try{const a=await db.collection('mesAccess').doc(u.uid).collection('restaurants').get({source:'server'});access=a.docs.find(d=>d.data().enabled===true&&d.data().role==='manager');if(!access&&a.docs.some(d=>d.data().enabled===true)){st.stage='staffOnly';render();return}}catch(e){}
+      if(epoch!==loginEpoch)return;if(access){delegatedRole=access.data();openRestaurant(access.id);return}
+      st.stage='create';render();return}
     const pick=ls.get('pro-rid',null);const d=q.docs.find(x=>x.id===pick)||q.docs[0];openRestaurant(d.id)}
   catch(e){st.auth.err=T('authErr')+(e.code||e.message||'');st.stage='auth';render()}}
 function openRestaurant(id){rid=id;st.tab=new URLSearchParams(location.search).get('tab')==='order'?'order':'alerts';selectedItems.clear();insightRows=null;insightScope='';ls.set('pro-rid',id);st.stage=null;st.role='admin';startListeners();render();loadInsights();if(MES_PUSH_VAPID_KEY&&'Notification' in window&&Notification.permission==='granted')registerPush().catch(()=>{})}
@@ -725,10 +734,10 @@ async function createRestaurant(name){
   await ref.set({name,ownerUid:me,joinCode:code,createdAt:Date.now()});
   await db.collection('joinCodes').doc(code).set({rid:ref.id,owner:me});
   openRestaurant(ref.id)}
-async function newJoinCode(){const old=rest&&rest.joinCode;const code=genCode();
+async function newJoinCode(){if(!rest||rest.ownerUid!==me)return;const old=rest&&rest.joinCode;const code=genCode();
   await db.collection('joinCodes').doc(code).set({rid,owner:me});await R().update({joinCode:code});if(old)db.collection('joinCodes').doc(old).delete().catch(()=>{});toast(T('saved'))}
-function accountHTML(){const ms=Object.entries(members);const url=location.href.replace(/pro-admin\/.*$/,'pro-staff/');
-  return notificationSettingsHTML()+mailboxHTML()+`<form id="restForm" class="codes"><label>${T('restName')}<input id="rs-name" maxlength="60" value="${esc(shopName())}"></label><button class="btn" type="submit">${T('saveName')}</button></form>
+function accountHTML(){if(delegatedRole||(rest&&rest.ownerUid!==me))return notificationSettingsHTML()+mailboxHTML()+supplierFormHTML()+`<p class="note">${trUI('إدارة المخزون داخل المطعم فقط. إعدادات الملكية والصلاحيات لدى زين.','Gestion des stocks uniquement ; propriété et droits réservés au propriétaire.','Restaurant operations only; ownership and access remain with the owner.')}</p>`;const ms=Object.entries(members);const url=location.href.replace(/pro-admin\/.*$/,'pro-staff/');
+  return notificationSettingsHTML()+mailboxHTML()+`<a class="btn g" href="../admin/?tab=staff">${trUI('إضافة موظف ودعوته','Ajouter et inviter un employé','Add and invite an employee')}</a><form id="restForm" class="codes"><label>${T('restName')}<input id="rs-name" maxlength="60" value="${esc(shopName())}"></label><button class="btn" type="submit">${T('saveName')}</button></form>
   <h2 style="font-size:20px;margin:24px 0 4px">${T('joinCodeT')}</h2><p class="note">${T('joinCodeNote')}</p>
   <div class="codes" style="text-align:center"><div dir="ltr" style="font-size:40px;font-weight:800;letter-spacing:.18em">${esc((rest&&rest.joinCode)||'…')}</div>
   <p class="note" style="margin:0">${T('staffLink')}:<br><a href="${esc(url)}" dir="ltr" style="color:var(--acc);word-break:break-all">${esc(url)}</a></p>
@@ -992,7 +1001,7 @@ app.addEventListener('click',async e=>{
   if(b.dataset.act==='bulkAdd'){bulkAdd();return}
   if(b.dataset.act==='bulkClear'){st.bulk=null;render();return}
   if(b.dataset.act==='newCode'){newJoinCode().catch(()=>toast(T('notSaved')));return}
-  if(b.hasAttribute('data-mdel')){const u=b.closest('[data-uid]').dataset.uid;if(confirmId==='m'+u){confirmId=null;R().collection('members').doc(u).delete().then(()=>newJoinCode()).then(()=>toast(T('rmRot'))).catch(()=>toast(T('notSaved')))}else{confirmId='m'+u;render()}return}
+  if(b.hasAttribute('data-mdel')){if(!rest||rest.ownerUid!==me)return;const u=b.closest('[data-uid]').dataset.uid;if(confirmId==='m'+u){confirmId=null;R().collection('members').doc(u).delete().then(()=>newJoinCode()).then(()=>toast(T('rmRot'))).catch(()=>toast(T('notSaved')))}else{confirmId='m'+u;render()}return}
   if(b.dataset.act==='logout'){if(mailSending){toast(T('connecting'));return}await unregisterPush();mailAuth=null;if(APP_ROLE==='admin'){firebase.auth().signOut().then(()=>location.reload())}else{ls.set('pro-rid',null);location.reload()}return}
   if(b.dataset.sec){st.sec=b.dataset.sec;ls.set('inv-sec',st.sec);confirmId=null;render();return}
   if(b.dataset.freq){st.freq=b.dataset.freq;confirmId=null;render();return}
@@ -1054,7 +1063,7 @@ app.addEventListener('submit',async e=>{
   if(f.id==='bulkSupplierForm'){const id=$('bulkSupplier').value;await commitSupplierBulk(id);return}
   if(f.id==='supForm'){const name=$('sp-name').value.trim();if(!name)return;R().collection('suppliers').add({name:name.slice(0,40),phone:$('sp-phone').value.trim().slice(0,30),email:$('sp-email').value.trim().slice(0,80),lang:$('sp-lang').value}).then(()=>toast(T('saved'))).catch(()=>toast(T('notSaved')));f.reset();return}
   if(f.id==='cntForm'){const v=$('cn-name').value.trim();if(!v)return;const L=((rest&&rest.counters)||[]).slice();L.push({id:'c'+Date.now().toString(36),name:v.slice(0,40)});R().update({counters:L}).catch(()=>toast(T('notSaved')));$('cn-name').value='';return}
-  if(f.id==='restForm'){const v=$('rs-name').value.trim();if(v)R().update({name:v.slice(0,60)}).then(()=>toast(T('saved'))).catch(()=>toast(T('notSaved')));return}
+  if(f.id==='restForm'){if(!rest||rest.ownerUid!==me)return;const v=$('rs-name').value.trim();if(v)R().update({name:v.slice(0,60)}).then(()=>toast(T('saved'))).catch(()=>toast(T('notSaved')));return}
   if(f.id==='printerForm'){const v=$('p-ip').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');if(v&&!/^[0-9a-zA-Z.\-:]+$/.test(v)){toast(T('printFail'));return}st.printerIp=v;ls.set('inv-printer',v);toast(T('saved'));render();return}
   if(f.id==='editForm'){const it=cat.find(i=>i.id===f.dataset.id);if(!it)return;const name=$('e-name').value.trim();if(!name)return;
     const names={};for(const l of Object.keys(LANGS)){const v=$('e-n-'+l).value.trim();if(v)names[l]=v}
@@ -1101,7 +1110,7 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(
   if(!window.FIREBASE_CONFIG||!window.firebase){app.innerHTML=`<div class="lock"><h1>${T('appA')}</h1><p>${T('noFb')}</p></div>`;return}
   firebase.initializeApp(window.FIREBASE_CONFIG);db=firebase.firestore();ready=true;codes={};
   try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
-  firebase.auth().onAuthStateChanged(u=>{if(!u||u.isAnonymous){me=null;st.stage='auth';st.role=null;render();return}afterLogin(u)});
+  firebase.auth().onAuthStateChanged(u=>{if(!u||u.isAnonymous){++loginEpoch;clearAdmin();me=null;st.stage='auth';st.role=null;render();return}afterLogin(u)});
 })();
 }
 </script>

@@ -1,13 +1,13 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 const script=fs.readFileSync('app.js','utf8');
 const wait=()=>new Promise(r=>setImmediate(r));
-function create(mode,role,locale='en',pref='en'){
+function create(mode,role,locale='en',pref='en',profile={}){
  const elements=new Map(),queries=[],events={};
  const el=id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',style:{},value:'',classList:{add(){},remove(){},contains(){return false}},addEventListener(k,f){events[id+':'+k]=f},querySelector(){return el('dummy')},querySelectorAll(){return[]},appendChild(){}});return elements.get(id)};
  let listener; const calls=[]; const user={uid:'test-user',email:'test@example.test',isAnonymous:false,async reauthenticateWithCredential(credential){calls.push(['reauth',credential]);if(credential.password!=='correct-test')throw Object.assign(Error('wrong'),{code:'auth/wrong-password'})},async updatePassword(p){calls.push(['update',p])}};
  const auth={currentUser:user,setPersistence:async()=>{},onAuthStateChanged(f){listener=f;f(user)},async signOut(){auth.currentUser=null;await listener(null)}};
  const authfn=()=>auth;authfn.Auth={Persistence:{LOCAL:'local'}};authfn.EmailAuthProvider={credential:(email,password)=>({email,password})};
- const own={name:'Employee Test',code:'1234',earlyCount:true,sched:{}},other={name:'Other Test'};
+ const own={name:'Employee Test',code:'1234',earlyCount:true,sched:{},...profile},other={name:'Other Test'};
  const doc=(id,data)=>({id,exists:!!data,data:()=>data,metadata:{fromCache:false,hasPendingWrites:false}});
  const db={doc(path){const [c,id]=path.split('/');return db.collection(c).doc(id)},collection(path){let filter=null;return {
  where(k,op,v){queries.push([path,k,op,v]);filter=v;return this},
@@ -16,7 +16,7 @@ function create(mode,role,locale='en',pref='en'){
  }}};
  const c={console,Date,Math,URL,JSON,Promise,queueMicrotask,setTimeout:()=>0,clearTimeout(){},setInterval(){},navigator:{onLine:true,language:locale},document:{querySelector:el,getElementById:el,documentElement:{},createElement:()=>el('new'),addEventListener(){}},location:{href:'https://example.test/',protocol:'https:'},localStorage:{getItem(){return pref},removeItem(){},setItem(){}},MutationObserver:class{observe(){}},firebase:{initializeApp(){return this},auth:authfn,firestore:()=>db},window:null};
  c.window=c;c.APP_MODE=mode;c.FIREBASE_CONFIG={apiKey:'mock'};c.addEventListener=()=>{};
- vm.createContext(c);vm.runInContext(script.replace(/\n}\s*$/, '\nwindow.__test={changeOwnPassword, setView, getAuth:()=>auth};\n}'),c);return{el,queries,auth,events,c,calls}
+ vm.createContext(c);vm.runInContext(script.replace(/\n}\s*$/, '\nwindow.__test={changeOwnPassword, setView, getAuth:()=>auth,plannedSlots,plannedDuration,staffMeta,scheduledOnly,weekNeed};\n}'),c);return{el,queries,auth,events,c,calls}
 }
 (async()=>{
  for(const [mode,role] of [['staff',{role:'staff',staffId:'own'}],['admin',{role:'staff',staffId:'own'}],['admin',{role:'admin',staffId:'own'}],['staff',undefined]]){
@@ -38,5 +38,12 @@ function create(mode,role,locale='en',pref='en'){
  const adm=create('admin',{role:'admin',staffId:'own'},'ar','auto');await wait();await wait();
  assert.equal(adm.c.document.documentElement.lang,'ar');
  const settings=vm.runInContext('__test.setView()',adm.c);assert(!settings.includes('Firebase'));assert(settings.includes('bkDl'));
+  const plan={name:'Mohammad',jobRole:'head_chef',section:'kitchen',attendanceMode:'scheduled',sched:{0:{s:'11:00',e:'17:30',section:'bar'},1:{s:'10:00',e:'14:00',s2:'14:00',e2:'17:30',section2:'bar'},2:{s:'11:00',e:'17:30',section:'bar'},3:{s:'10:00',e:'14:00',s2:'14:00',e2:'17:30',section2:'bar'},4:{s:'11:00',e:'17:30',section:'bar'},5:{s:'10:00',e:'14:00',s2:'14:00',e2:'17:30',section2:'bar'}}};
+ const sch=create('staff',{role:'staff',staffId:'own'},'en','en',plan);await wait();await wait();
+ const sv=sch.el('#view').innerHTML;assert(sv.includes('Your planned shift'));assert(!sv.includes('id="punch"'));assert(sv.includes('not proof of actual attendance'));
+ assert.equal(sch.c.__test.weekNeed(plan)/3600000,42);
+ const planned=create('admin',{role:'admin',staffId:'own'},'en','en',plan);await wait();await wait();
+ assert(planned.el('#view').innerHTML.includes('Planned shifts'));assert(planned.el('#view').innerHTML.includes('Actual clocked hours'));
+ console.log('PASS employee planned mode, 42 hours per week, no clock-in signature or fabricated attendance');
  console.log('PASS password mismatch, incorrect current, secure reauthentication, update, auto language and clean admin settings');
 })().catch(e=>{console.error(e);process.exit(1)});

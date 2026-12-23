@@ -435,13 +435,22 @@ function startListeners(){
 }
 const stageWrap=(title,inner)=>`<div class="lock"><h1>${esc(title)}</h1>${inner}<p style="margin-top:20px">${langSel()}</p></div>`;
 function stageHTML(){
+  if(st.stage==='personal')return stageWrap(T('appS'),`<p>${stockMsg('ادخل بحساب الموظف الشخصي','Connectez votre compte personnel','Sign in to your individual account')}</p><form id="personalForm" class="codes"><label>Email<input id="personalEmail" type="email" autocomplete="username" required></label><label>${T('password')}<input id="personalPassword" type="password" autocomplete="current-password" required></label><p class="err">${esc(st.auth.err)}</p><button class="btn" type="submit">${T('login')}</button><button type="button" class="btn g" data-act="legacyJoin">${T('joinT')}</button></form>`);
   if(st.stage==='join')return stageWrap(T('appS'),`<p style="font-weight:700;color:var(--acc);margin:-6px 0 4px">${T('joinT')}</p>`+`<p>${T('joinNote')}</p><form id="joinForm" class="codes" autocomplete="off">
     <label>${T('joinCode')}<input id="jn-code" dir="ltr" required maxlength="8" value="${esc(st.jcode||'')}" style="text-transform:uppercase;letter-spacing:.15em;font-size:22px;text-align:center"></label>
     <label>${T('yourName')}<input id="jn-name" required maxlength="30" value="${esc(st.jname||ls.get('pro-name','')||'')}"></label>
-    <div class="err">${esc(st.auth.err)}</div><button class="btn" type="submit">${T('joinB')}</button></form>`);
+    <div class="err">${esc(st.auth.err)}</div><button class="btn" type="submit">${T('joinB')}</button></form><button class="btn g" data-act="personalJoin">${stockMsg('دخول بحساب شخصي','Compte personnel','Personal account')}</button>`);
   return stageWrap(T('appS'),`<p>${T('connecting')}</p>`);
 }
 function openRestaurant(id){rid=id;ls.set('pro-rid',id);st.stage=null;st.role='staff';if(new URLSearchParams(location.search).get('tab')==='prep')st.view='prep';startListeners();render();if(MES_PUSH_VAPID_KEY&&'Notification' in window&&Notification.permission==='granted')registerPush().catch(()=>{})}
+async function resolvePersonal(u){
+  const list=await db.collection('mesAccess').doc(u.uid).collection('restaurants').get({source:'server'});
+  const docs=list.docs.filter(d=>d.data().enabled===true&&['manager','staff'].includes(d.data().role));
+  const saved=ls.get('pro-rid',null);let entry=docs.find(d=>d.id===saved)||docs[0];
+  if(entry){const role=entry.data();if(role.section==='kitchen'||role.section==='bar')st.sec=role.section;openRestaurant(entry.id);return true}
+  // Existing owner can use staff mode without creating a second anonymous account.
+  const owner=await db.collection('restaurants').where('ownerUid','==',u.uid).get({source:'server'});const d=owner.docs.find(x=>x.id===saved)||owner.docs[0];if(d){openRestaurant(d.id);return true}return false
+}
 async function joinRestaurant(code,name){
   const j=await db.collection('joinCodes').doc(code).get();if(!j.exists)throw {code:'bad'};
   const r=j.data().rid;rid=r;await R().collection('members').doc(me).set({name,role:'staff',code,at:Date.now()});ls.set('pro-name',name);openRestaurant(r)}
@@ -464,6 +473,8 @@ app.addEventListener('click',async e=>{
     render();
     if(k!=='go'&&k!=='del'&&st.entry.length>=4){const h=await hash(st.entry);if(h===(APP_ROLE==='admin'?codes.admin:codes.staff))tryCode()}return}
   if(b.dataset.sd){const [f,dl]=b.dataset.sd.split(':');const k=b.closest('[data-sk]').dataset.sk;const cur=(sands[k]&&sands[k][f])||0;setSand(k,f,cur+(+dl));return}
+  if(b.dataset.act==='personalJoin'){st.stage='personal';st.auth.err='';render();return}
+  if(b.dataset.act==='legacyJoin'){st.stage='join';st.auth.err='';render();return}
   if(b.dataset.act==='sumClose'){st.sumOpen=false;render();return}
   if(b.dataset.act==='sumOpen'){st.sumOpen=true;render();return}
   if(b.dataset.act==='notif'){enableNotif();return}
@@ -471,7 +482,7 @@ app.addEventListener('click',async e=>{
   if(b.hasAttribute('data-pdel')){const id=b.closest('[data-pid]').dataset.pid;if(confirmId==='p'+id){confirmId=null;if(db)R().collection('prep').doc(id).delete().catch(()=>toast(T('notSaved')))}else{confirmId='p'+id;render()}return}
   if(b.id==='clearDone'){for(const p of preps.filter(x=>x.done&&x.section===st.sec))db&&R().collection('prep').doc(p.id).delete().catch(()=>{});return}
   if(b.dataset.act==='logout'&&pendingQty.size){toast(stockMsg('انتظر تأكيد الحفظ','Attendez la confirmation','Wait for the save confirmation'));return}
-  if(b.dataset.act==='logout'){await unregisterPush();if(APP_ROLE==='admin'){firebase.auth().signOut().then(()=>location.reload())}else{ls.set('pro-rid',null);location.reload()}return}
+  if(b.dataset.act==='logout'){await unregisterPush();if(APP_ROLE==='admin'){firebase.auth().signOut().then(()=>location.reload())}else{ls.set('pro-rid',null);if(firebase.auth().currentUser&&!firebase.auth().currentUser.isAnonymous)await firebase.auth().signOut();location.reload()}return}
   if(b.dataset.sec){st.sec=b.dataset.sec;ls.set('inv-sec',st.sec);confirmId=null;render();return}
   if(b.dataset.freq){st.freq=b.dataset.freq;confirmId=null;render();return}
   if(b.dataset.tab){st.tab=b.dataset.tab;st.err='';confirmId=null;render();return}
@@ -498,6 +509,11 @@ app.addEventListener('change',e=>{
 app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input[data-q]'))e.target.blur()});
 app.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target;
+  if(f.id==='personalForm'){
+    const em=$('personalEmail').value.trim(),pw=$('personalPassword').value,btn=f.querySelector('button[type=submit]');btn.disabled=true;
+    try{const cred=await firebase.auth().signInWithEmailAndPassword(em,pw);me=cred.user.uid;if(!await resolvePersonal(cred.user))throw Error('not assigned')}
+    catch(e){st.stage='personal';st.auth.err=stockMsg('الحساب غير مفعل أو البيانات غير صحيحة','Compte non activé ou identifiants incorrects','Account not assigned or incorrect credentials');render()}finally{btn.disabled=false}return
+  }
   if(f.id==='rpForm'){const v=$('rp-text').value.trim();if(!v||!db)return;R().collection('reports').add({type:$('rp-type').value,text:v.slice(0,1000),by:me,name:((members[me]&&members[me].name)||'').slice(0,30),status:'open',at:Date.now()}).then(()=>{toast(T('rpSent'));f.reset()}).catch(()=>toast(T('notSaved')));return}
   if(f.id==='joinForm'){const code=$('jn-code').value.trim().toUpperCase(),name=$('jn-name').value.trim();if(!code||!name)return;st.jcode=code;st.jname=name;st.auth.err='';
     joinRestaurant(code,name).catch(e=>{st.auth.err=(e&&e.code==='bad')?T('badCode'):T('authErr')+((e&&(e.code||e.message))||'');render()});return}
@@ -533,12 +549,15 @@ canEdit=true;render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 (async()=>{
   if(!window.FIREBASE_CONFIG||!window.firebase){app.innerHTML=`<div class="lock"><h1>${T('appS')}</h1><p>${T('noFb')}</p></div>`;return}
-  try{firebase.initializeApp(window.FIREBASE_CONFIG);const cred=await Promise.race([firebase.auth().signInAnonymously(),new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout: auth'}),15000))]);me=cred.user&&cred.user.uid}
-  catch(e){app.innerHTML=`<div class="lock"><h1>${T('appS')}</h1><p>${T('offline')}</p><p class="note" dir="ltr">${esc((e&&(e.code||e.message))||'error')}</p><button class="btn" onclick="location.reload()">↻</button></div>`;return}
-  db=firebase.firestore();ready=true;codes={};
-  try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
-  const saved=ls.get('pro-rid',null);
-  if(saved){rid=saved;try{const m=await R().collection('members').doc(me).get();if(m.exists){openRestaurant(saved);return}}catch(e){}}
+  try{firebase.initializeApp(window.FIREBASE_CONFIG);db=firebase.firestore();ready=true;codes={};
+    const auth=firebase.auth();const first=await new Promise(resolve=>{let un=auth.onAuthStateChanged(u=>{queueMicrotask(()=>un());resolve(u)})});
+    if(first&&!first.isAnonymous){me=first.uid;try{if(await resolvePersonal(first))return}catch(e){}st.stage='personal';render();return}
+    const user=first|| (await auth.signInAnonymously()).user;me=user.uid;
+    try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+    const saved=ls.get('pro-rid',null);
+    if(saved){rid=saved;try{const member=await R().collection('members').doc(me).get({source:'server'});if(member.exists){openRestaurant(saved);return}}catch(e){}}
+  }catch(e){ready=true;st.stage='personal';st.auth.err=T('offline');render();return}
+
   rid=null;st.stage='join';render();
 })();
 }
