@@ -2,12 +2,12 @@
 <html lang="ar">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://*.workers.dev https://www.gstatic.com; frame-src https://*.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdnjs.cloudflare.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://*.workers.dev https://www.gstatic.com https://accounts.google.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mise en Stock · الإدارة</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1f4d3a">
+<meta name="theme-color" content="#143d3b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mise en Stock">
@@ -162,12 +162,62 @@ details.rday summary{cursor:pointer;font-weight:700;padding:6px 0}
 :root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 .backup{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .toast{position:fixed;inset-inline:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));margin:0 auto;width:min(92vw,420px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:700;z-index:5}
+/* Mise en Stock — shared Dawam visual language */
+:root{--bg:light-dark(#f5f4ef,#102321);--ink:light-dark(#172c2a,#e9f2ee);--mute:light-dark(#536c67,#a7c3bb);--line:light-dark(#dce5de,#39544f);--panel:light-dark(#eaf2ed,#203b36);--req:light-dark(#a7432a,#ffad91);--reqbg:light-dark(#fff0e6,#4a2b22);--ord:light-dark(#215e80,#a6d9fc);--k:light-dark(#143d3b,#8ac5b9);--b:light-dark(#75513d,#e7b894);--card:light-dark(#fff,#18332f);--acc:var(--k)}
+body{font-family:"Cairo","IBM Plex Sans Arabic",system-ui,sans-serif;line-height:1.55}
+.wrap{max-width:820px;padding-top:16px;padding-bottom:100px}
+header{margin-bottom:20px;padding:18px;border:0;border-radius:22px;gap:12px;background:#143d3b;color:#fff;box-shadow:0 10px 24px #143d3b19;align-items:flex-start}
+header h1{font-size:clamp(20px,4.4vw,27px);overflow-wrap:anywhere;line-height:1.25}
+header h1 small{color:#d2e8de;font-size:13px;font-weight:600;line-height:1.5}
+header .hr{align-items:center;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
+header .link{color:#fff;text-decoration:none;background:#ffffff1a;border-radius:10px;font-size:13px}
+header select{color:#fff;background:#24534e;border-color:#ffffff30;max-width:112px;font-size:13px}
+header select option{background:#143d3b;color:white}
+.brand-title{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-mark{width:44px;height:44px;object-fit:contain;flex:0 0 44px;border-radius:13px;background:#fff}
+.lock{background:var(--card);border:1px solid var(--line);border-radius:26px;box-shadow:0 12px 40px #143d3b14;padding:26px 20px;max-width:420px;margin:6vh auto}
+.lock:before{content:"";display:block;width:52px;height:52px;background:url("icon-192.png") center/cover;border-radius:14px;margin:0 auto 15px}
+.lock h1{font-size:29px;letter-spacing:-.03em}
+.codes,form.add,form.edit,.sand,.bulk,.empty{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:0 4px 16px #143d3b08}
+form.edit{border-color:var(--acc)}
+.big2{gap:10px}
+.big2 button,.btn,.step,.pad button{border-radius:13px}
+.big2 button{background:var(--card);border-width:1px;min-height:54px}
+.big2.f button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.btn{white-space:normal;line-height:1.4;padding:11px 16px;min-height:46px;color:var(--bg)}
+.btn.g{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.list{display:grid;gap:8px}
+.item,.al,.erow,.prep{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px;margin:0}
+.item.on{background:var(--reqbg);border-color:var(--req)}
+.item b{font-size:17px}
+.cath{border:0;border-radius:10px;color:var(--acc);padding:10px 12px;background:var(--panel);margin-top:8px}
+.step button{width:44px}
+.step input{width:3.3em;background:transparent}
+.tabs{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:7px;gap:6px;margin:0 0 18px;box-shadow:0 2px 12px #143d3b0a}
+.tabs button{border:0;border-radius:12px;padding:10px 6px;min-height:48px;line-height:1.35;overflow-wrap:anywhere}
+.tabs button[aria-pressed=true]{background:var(--acc);color:var(--bg)}
+.staff-tabs{grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;bottom:calc(10px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:min(94vw,780px);z-index:6;box-shadow:0 10px 32px #143d3b2b;margin:0}
+.staff-tabs button{font-size:12px;display:grid;justify-items:center;align-content:center;gap:3px;min-height:54px}
+.nav-ico{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.modal{background:#102321a0;backdrop-filter:blur(4px);padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px));z-index:10}
+.modal .box{max-width:520px;max-height:85dvh;border-radius:24px;padding:24px;box-shadow:0 12px 60px #10232150;overscroll-behavior:contain}
+.toast{bottom:calc(88px + env(safe-area-inset-bottom,0px));z-index:12;box-shadow:0 8px 22px #10232140}
+.qty .u{font-size:14px}
+.supplier-bulk{display:grid;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0}
+.bulk-item-select{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:14px;color:var(--mute)}
+.bulk-item-select input{width:24px;height:24px;min-height:24px;accent-color:var(--acc)}
+.bulk-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bulk-bar>.btn{flex:1}
+@media(max-width:450px){header{padding:14px;align-items:flex-start;flex-wrap:wrap}header .hr{margin-inline-start:auto} .item{grid-template-columns:minmax(0,1fr) auto}.qty{gap:4px;flex-wrap:wrap;justify-content:flex-end}.qty .u{width:100%;text-align:end;min-width:0}.step button{width:36px;height:44px}.step input{width:2.6em;height:44px}.item b{font-size:16px}.tabs:not(.staff-tabs){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:320px){.item{grid-template-columns:1fr}.qty{justify-content:flex-start}.qty .u{width:auto}.staff-tabs button{font-size:11px}}
+@media(print){header,.tabs,.toast{display:none!important}.wrap{padding:0!important}}
+
 </style>
 </head>
 <body>
 <div class="wrap" id="wrap">
   <div id="app"><p class="note">…</p></div>
-  <div class="toast" id="toast" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 </div>
 <div id="receipt" aria-hidden="true"></div>
 <div hidden>
@@ -186,8 +236,8 @@ const app=$('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const LANGS={ar:'العربية',fr:'Français',en:'English'};
-const devLang=(navigator.languages||[navigator.language||'en']).map(l=>String(l).slice(0,2).toLowerCase()).find(l=>LANGS[l])||'en';
-let lang=ls.get('inv-lang',null)||devLang;
+let devLang=(navigator.languages||[navigator.language||'en']).map(l=>String(l).slice(0,2).toLowerCase()).find(l=>LANGS[l])||'en';
+let langPref=ls.get('inv-lang',null);let lang=LANGS[langPref]?langPref:devLang;
 
 const UNITS={kg:{ar:'كيلو',fr:'kg',en:'kg'},pc:{ar:'حبة',fr:'pièce',en:'piece'},g:{ar:'غرام',fr:'g',en:'g'},l:{ar:'لتر',fr:'litre',en:'litre'},box:{ar:'علبة',fr:'boîte',en:'box'},carton:{ar:'كرتونة',fr:'carton',en:'carton'},bunch:{ar:'ربطة',fr:'botte',en:'bunch'},bag:{ar:'كيس',fr:'sac',en:'bag'},bottle:{ar:'قنينة',fr:'bouteille',en:'bottle'},crate:{ar:'صندوق',fr:'cagette',en:'crate'},bucket:{ar:'دلو',fr:'seau',en:'bucket'},jar:{ar:'قطرميز',fr:'bocal',en:'jar'},halfkg:{ar:'نص كيلو',fr:'500 g',en:'half kilo'},bidon:{ar:'بيدون',fr:'bidon',en:'jerrycan'}};
 const TX={
@@ -200,7 +250,7 @@ const FRN=f=>T(f==='daily'?'d':'m');
 const nm=it=>(it.names&&it.names[lang])||it.name;
 const un=it=>UNITS[it.unit]?UNITS[it.unit][lang]:(it.unit||'');
 const needsTr=it=>!it.names||Object.keys(LANGS).some(l=>!it.names[l]);
-function applyLang(){const w=$('wrap');w.dir=lang==='ar'?'rtl':'ltr';w.lang=lang;document.documentElement.lang=lang}
+function applyLang(){const w=$('wrap');w.dir=lang==='ar'?'rtl':'ltr';w.lang=lang;document.documentElement.lang=lang;document.documentElement.dir=w.dir}
 
 let st={chat:[],chatBusy:false,chatText:'',stage:'loading',auth:{mode:'login',email:'',err:''},rmode:'day',rday:'',rmonth:'',rdata:null,pick:null,fsize:ls.get('inv-fsize','1.25'),printerIp:ls.get('inv-printer',''),editId:null,view:'orders',psec:null,sumOpen:false,afreq:'daily',paper:ls.get('inv-paper','80'),role:null,sec:ls.get('inv-sec','kitchen'),freq:'daily',tab:'alerts',entry:'',err:'',setup:{a:'',s:''},busy:false,lastUnit:'kg'};
 let rid=null,rest=null,members={},suppliers={};const R=()=>db.collection('restaurants').doc(rid);
@@ -258,7 +308,7 @@ const view=()=>cat.filter(i=>i.section===st.sec&&i.freq===st.freq).sort((a,b)=>C
 const reqs=()=>cat.filter(i=>Q(i.id)>0);
 const newReqs=()=>cat.filter(i=>Q(i.id)>0&&S(i.id).status!=='ordered');
 
-function langSel(){return `<select id="langSel" aria-label="${T('language')}">${Object.entries(LANGS).map(([k,v])=>`<option value="${k}"${k===lang?' selected':''}>${v}</option>`).join('')}</select>`}
+function langSel(){return `<select id="langSel" aria-label="${T('language')}">${[['auto','Auto'],...Object.entries(LANGS)].map(([k,v])=>`<option value="${k}"${(langPref||'auto')===k?' selected':''}>${v}</option>`).join('')}</select>`}
 function render(){
   const a=document.activeElement,keep=a&&a.matches&&a.matches('input[data-q]')?a.closest('[data-id]')?.dataset.id:null;
   applyLang();
@@ -286,7 +336,7 @@ function lockHTML(){
   <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button data-k="del" aria-label="⌫">⌫</button><button data-k="0">0</button><button data-k="go" aria-label="OK">✓</button></div>
   <p style="margin-top:20px">${langSel()}</p></div>`;
 }
-const head=()=>`<header><h1>${esc(shopName()||T(APP_ROLE==='admin'?'appA':'appS'))}<small>${st.role==='admin'?T('admin'):esc((members[me]&&members[me].name)||T('staff'))}</small></h1><div class="hr">${langSel()}<button class="link" data-act="logout">${T('logout')}</button></div></header>`;
+const head=()=>`<header><div class="brand-title"><img class="brand-mark" src="icon-192.png" alt=""><h1>${esc(shopName()||T(APP_ROLE==='admin'?'appA':'appS'))}<small>${st.role==='admin'?T('admin'):esc((members[me]&&members[me].name)||T('staff'))}</small></h1></div><div class="hr">${langSel()}<button class="link" data-act="logout">${T('logout')}</button></div></header>`;
 const secHTML=()=>`<div class="big2">${['kitchen','bar'].map(s=>`<button data-sec="${s}" aria-pressed="${st.sec===s}">${SECN(s)}</button>`).join('')}</div>
   <div class="big2 f">${['daily','monthly'].map(f=>{const n=cat.filter(i=>i.section===st.sec&&i.freq===f&&Q(i.id)>0).length;return `<button data-freq="${f}" aria-pressed="${st.freq===f}">${T(f)}${n?`<span class="n">(${n} ${T('reqd')})</span>`:''}</button>`}).join('')}</div>`;
 
@@ -298,6 +348,54 @@ function staffHTML(){
     :`<li class="empty"><b>${T('noItems')}</b>${T('adminAdds')}</li>`}</ul>`;
 }
 
+const trUI=(ar,fr,en)=>lang==='ar'?ar:lang==='fr'?fr:en;
+const selectedItems=new Set();
+function supplierBulkHTML(v){
+  const count=v.filter(i=>selectedItems.has(i.id)).length;
+  return `<section class="supplier-bulk"><h3 style="margin:0">${trUI('تعيين مورد لمجموعة أصناف','Associer un fournisseur à plusieurs articles','Assign a supplier to multiple items')}</h3>
+  <p class="note">${trUI('حدد الأصناف التي تريد ربطها بالمورد، ثم احفظ المجموعة.','Sélectionnez les articles puis enregistrez le fournisseur.','Select items, then save the supplier assignment.')}</p>
+  <div class="bulk-bar"><button class="btn g" data-act="supplierSelectAll">${trUI('تحديد الظاهرة','Tout sélectionner (liste)','Select visible items')}</button><button class="btn g" data-act="supplierSelectNone">${trUI('إلغاء التحديد','Tout désélectionner','Clear selection')}</button></div>
+  <form id="bulkSupplierForm" class="codes" style="padding:0;border:0;box-shadow:none"><label>${T('supT1')}<select id="bulkSupplier" required><option value="">—</option>${Object.entries(suppliers).map(([id,sp])=>`<option value="${esc(id)}">${esc(sp.name)}</option>`).join('')}</select></label>
+  <button class="btn" type="submit"${!count?' disabled':''}>${trUI('تعيين المورد','Associer le fournisseur','Assign supplier')} (${count})</button></form></section>`
+}
+async function commitSupplierBulk(supplierId){
+  if(!db||st.role!=='admin'||!supplierId||!suppliers[supplierId])return;
+  const ids=view().filter(i=>selectedItems.has(i.id)).map(i=>i.id);if(!ids.length)return;
+  if(ids.length>400){toast(trUI('حدد حتى 400 صنفاً في كل مرة','400 articles maximum par opération','Select up to 400 items at once'));return}
+  const batch=db.batch(); for(const id of ids)batch.update(R().collection('catalog').doc(id),{supplier:supplierId});
+  try{await batch.commit();ids.forEach(id=>selectedItems.delete(id));toast(trUI('تم ربط الأصناف بالمورد','Articles associés au fournisseur','Items assigned to supplier'));render()}catch(e){toast(T('notSaved'))}
+}
+// Suggestions use verified history, not guessed on-hand quantities.
+let insightRows=null,insightScope='',insightAt=0,insightBusy=false;
+function reorderInsights(items,hist,stockMap,now){
+  const dates=new Map();
+  for(const entry of hist){if(!entry.itemId||!Number.isFinite(entry.at)||entry.at>now||!(entry.qty>0))continue;
+    const day=Math.floor(entry.at/86400000);let byDay=dates.get(entry.itemId);if(!byDay){byDay=new Map();dates.set(entry.itemId,byDay)}
+    const prior=byDay.get(day)||{at:0,qty:0};byDay.set(day,{at:Math.max(prior.at,entry.at),qty:prior.qty+entry.qty})}
+  const out=[];
+  for(const item of items){if(stockMap[item.id]?.qty>0)continue;const ordered=[...(dates.get(item.id)?.values()||[])].sort((a,b)=>a.at-b.at);if(ordered.length<2)continue;
+    const gaps=ordered.slice(1).map((x,i)=>(x.at-ordered[i].at)/86400000).filter(n=>n>0).sort((a,b)=>a-b);
+    if(!gaps.length)continue;const typical=gaps[Math.floor(gaps.length/2)],last=ordered.at(-1),elapsed=(now-last.at)/86400000;
+    const threshold=Math.max(item.freq==='monthly'?14:2,typical*1.25);
+    if(elapsed>=threshold)out.push({id:item.id,days:Math.floor(elapsed),typical:Math.round(typical),lastQty:last.qty,ratio:elapsed/threshold})
+  }
+  return out.sort((a,b)=>b.ratio-a.ratio).slice(0,8)
+}
+async function loadInsights(force=false){
+  if(!db||st.role!=='admin'||!rid||insightBusy)return;const scope=rid;
+  if(!force&&scope===insightScope&&Date.now()-insightAt<300000)return;
+  insightBusy=true;
+  try{const h=await R().collection('history').where('at','>=',Date.now()-120*86400000).orderBy('at','desc').limit(1500).get({source:'server'});if(rid!==scope||st.role!=='admin')return;
+    insightScope=scope;insightAt=Date.now();insightRows=h.docs.map(d=>d.data())}
+  catch(e){if(rid===scope){insightRows=null;insightScope=scope;insightAt=Date.now()}}
+  finally{insightBusy=false;if(rid===scope&&st.role==='admin'&&st.tab==='alerts')render()}
+}
+function insightsHTML(){const result=insightScope===rid&&insightRows?reorderInsights(cat,insightRows,stock,Date.now()):[];
+  return `<section class="supplier-bulk"><h3 style="margin:0">✦ ${trUI('اقتراحات اليوم','Suggestions du jour','Today’s suggestions')}</h3>
+  <p class="note">${trUI('بناءً على تكرار الطلبات السابقة. تفقد الكمية الفعلية قبل الطلب.','Selon vos commandes passées. Vérifiez le stock réel avant de commander.','Based on past orders. Check actual stock before ordering.')}</p>
+  ${result.length?result.map(row=>{const it=cat.find(x=>x.id===row.id);return `<div class="r2"><span><b>${esc(nm(it))}</b><small class="note" style="display:block">${trUI('آخر طلب منذ','Dernière commande il y a','Last ordered')} ${row.days} ${trUI('يوم','j','days')} · ${trUI('آخر كمية','Dernière quantité','Last quantity')}: ${fmt(row.lastQty)} ${esc(un(it))}</small></span><span class="pill" style="background:var(--acc)">${trUI('تفقده','À vérifier','Check stock')}</span></div>`}).join(''):`<p class="note">${insightBusy?T('connecting'):insightRows===null?trUI('لا يتوفر سجل مؤكد للاقتراحات بعد.','Historique non disponible pour les suggestions.','Verified history not yet available.'):trUI('لا توجد أصناف متأخرة وفق السجل الحالي.','Aucun retard notable selon l’historique.','No overdue items in the available history.')}</p>`}
+  <button class="btn g" data-act="refreshInsights">${trUI('تحديث الاقتراحات','Actualiser les suggestions','Refresh suggestions')}</button></section>`
+}
 function adminHTML(){
   const n=newReqs().length;
   const nr=reports.filter(x=>x.status==='open').length;
@@ -307,7 +405,7 @@ function adminHTML(){
     const al=reqs().sort((a,b)=>(S(a.id).status==='ordered')-(S(b.id).status==='ordered')||(S(b.id).at||0)-(S(a.id).at||0));
     const cntF=f=>reqs().filter(i=>i.freq===f&&S(i.id).status!=='ordered').length;
     const alF=al.filter(i=>i.freq===st.afreq);
-    body=reportsAdminHTML()+`<div class="big2 f">${['daily','monthly'].map(f=>`<button data-afreq="${f}" aria-pressed="${st.afreq===f}">${T(f)}${cntF(f)?`<span class="n">(${cntF(f)})</span>`:''}</button>`).join('')}</div>
+    body=insightsHTML()+reportsAdminHTML()+`<div class="big2 f">${['daily','monthly'].map(f=>`<button data-afreq="${f}" aria-pressed="${st.afreq===f}">${T(f)}${cntF(f)?`<span class="n">(${cntF(f)})</span>`:''}</button>`).join('')}</div>
     <div class="printbar"><button class="btn g" data-act="orderAll"${alF.some(i=>S(i.id).status!=='ordered')?'':' disabled'}>✓ ${T('orderAllB')}</button><button class="btn" id="pdfBtn"${alF.length?'':' disabled'}>📄 ${T('pdfMake')}</button></div>
     <p class="note">${T('alertsNote')}</p><ul class="list">${alF.length?alF.map(it=>{const s=S(it.id);
       return `<li class="al" data-id="${esc(it.id)}"><div><b>${esc(nm(it))}</b> ${s.status==='ordered'?`<span class="pill ordered">${T('ordered')}</span>`:''}<div class="meta">${SECN(it.section)} · ${FRN(it.freq)} · ${ago(s.at)}${memberName(s.by)?' · '+esc(memberName(s.by)):''}</div></div>
@@ -326,7 +424,7 @@ function adminHTML(){
   }else if(st.tab==='items'){
     const v=view();
     const uopts=sel=>Object.keys(UNITS).map(k=>`<option value="${k}"${k===sel?' selected':''}>${esc(UNITS[k][lang])}</option>`).join('');
-    body=secHTML()+`<form class="add" id="addForm" autocomplete="off">
+    body=secHTML()+supplierBulkHTML(v)+`<form class="add" id="addForm" autocomplete="off">
       <label>${T('name')}<input id="a-name" required placeholder="${T('namePh')}"></label>
       <label>${T('unit')}<select id="a-unit">${uopts(st.lastUnit)}</select></label>
       <label>${T('catT')}<select id="a-cat"><option value="">✨ ${T('catAuto')}</option>${CATS.map(k=>`<option value="${k}">${esc(CATN(k))}</option>`).join('')}</select></label>
@@ -339,7 +437,7 @@ function adminHTML(){
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${hasSpeech()?`<button class="btn g" type="button" data-act="mic">${st.listening?'⏹ '+T('micStop'):'🎤 '+T('micStart')}</button>`:''}<button class="btn" type="button" data-act="bulkParse"${st.bulkBusy?' disabled':''}>${st.bulkBusy?T('aiBusy'):'✨ '+T('bulkGo')}</button></div>
       ${st.bulk&&st.bulk.length?`<div class="bulkres"><p class="note">${T('bulkCheck')} (${SECN(st.sec)} · ${T(st.freq)})</p>${st.bulk.map((x,i)=>`<div class="erow e3" data-bi="${i}"><label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:16px"><input type="checkbox" data-bsel style="width:22px;height:22px;min-height:0"${x.on?' checked':''}><span><b>${esc(x.name)}</b><small class="meta" style="display:block">${esc((x.names&&x.names.fr)||'')}</small></span></label><select data-bunit>${Object.keys(UNITS).map(k=>`<option value="${k}"${x.unit===k?' selected':''}>${esc(UNITS[k][lang])}</option>`).join('')}</select><select data-bcat>${CATS.map(k=>`<option value="${k}"${x.cat===k?' selected':''}>${esc(CATN(k))}</option>`).join('')}</select></div>`).join('')}
       <p style="display:flex;gap:8px"><button class="btn" data-act="bulkAdd">+ ${T('bulkAdd')} (${st.bulk.filter(x=>x.on).length})</button><button class="btn g" data-act="bulkClear">${T('cancel')}</button></p></div>`:''}</div>
-      <div>${v.length?groupBy(v).map(([gk,GL])=>`<div class="cath">${esc(CATN(gk))} (${GL.length})</div>`+GL.map(it=>st.editId===it.id?editHTML(it,uopts):`<div class="erow e3" data-id="${esc(it.id)}"><b>${esc(nm(it))}<small class="meta" style="display:block;font-weight:400">${esc(un(it))}${it.price?` · ${(+it.price).toFixed(2)} €`:''}${it.supplier&&suppliers[it.supplier]?` · ${esc(suppliers[it.supplier].name)}`:''}</small></b>
+      <div>${v.length?groupBy(v).map(([gk,GL])=>`<div class="cath">${esc(CATN(gk))} (${GL.length})</div>`+GL.map(it=>st.editId===it.id?editHTML(it,uopts):`<div class="erow e3" data-id="${esc(it.id)}"><div><label class="bulk-item-select"><input type="checkbox" data-supplier-select ${selectedItems.has(it.id)?'checked':''}>${trUI('تحديد','Sélectionner','Select')} </label><b>${esc(nm(it))}<small class="meta" style="display:block;font-weight:400">${esc(un(it))}${it.price?` · ${(+it.price).toFixed(2)} €`:''}${it.supplier&&suppliers[it.supplier]?` · ${esc(suppliers[it.supplier].name)}`:''}</small></b></div>
         <button class="btn g" data-edit>${T('edit')}</button>
         <button class="del${confirmId===it.id?' sure':''}" data-del>${confirmId===it.id?T('sure'):T('del')}</button></div>`).join('')).join('')
         :`<div class="empty"><b>${T('noItems')}</b>${T('addFirst')}</div>`}</div>`;
@@ -409,7 +507,7 @@ function ordersDoc(freq,sel){
   return {model,html};
 }
 function pickHTML(){const P=st.pick;const cnt=k=>reqs().filter(i=>i.freq===P.freq&&catOf(i)===k).length;const allOn=P.sel.length===P.cats.length;
-  return `<div class="modal"><div class="box"><h2>${P.act==='pdf'?'📄 PDF':'🖨 '+T('printT2')} · ${T(P.freq)}</h2><p class="note">${T('pickNote')}</p>
+  return `<div class="modal"><div class="box" role="dialog" aria-modal="true"><h2>${P.act==='pdf'?'📄 PDF':'🖨 '+T('printT2')} · ${T(P.freq)}</h2><p class="note">${T('pickNote')}</p>
   <label class="pk all"><input type="checkbox" id="pickAll"${allOn?' checked':''}><b>${T('pickAll')}</b></label>
   ${P.cats.map(k=>`<label class="pk"><input type="checkbox" data-pk="${k}"${P.sel.includes(k)?' checked':''}><span>${esc(CATN(k))}</span><small>${cnt(k)}</small></label>`).join('')}
   <div class="acts" style="display:flex;gap:8px;margin-top:14px"><button class="btn" data-act="pickGo" style="flex:1"${P.sel.length?'':' disabled'}>${P.act==='pdf'?'📄 '+T('pickPdf'):'🖨 '+T('pickPrint')}</button><button class="btn g" data-act="pickClose">${T('cancel')}</button></div></div></div>`}
@@ -447,18 +545,50 @@ function summaryText(){const r=reqs();const lines=[];
   const pp=preps.filter(p=>!p.done);if(pp.length){lines.push(T('sumPrep')+':');for(const p of pp)lines.push(`• ${ptx(p)} (${SECN(p.section)})`)}
   return lines.join('\n')}
 function summaryHTML(){const r=reqs(),pp=preps.filter(p=>!p.done);
-  return `<div class="modal" id="sumModal"><div class="box"><h2>${T('sumT')}</h2>
+  return `<div class="modal" id="sumModal"><div class="box" role="dialog" aria-modal="true"><h2>${T('sumT')}</h2>
   <h3>${T('sumOrders')} (${r.length})</h3>${r.length?`<ul>${r.map(i=>`<li><b>${esc(nm(i))}</b>: ${fmt(Q(i.id))} ${esc(un(i))} · ${SECN(i.section)} · ${FRN(i.freq)}</li>`).join('')}</ul>`:`<p class="note">${T('nothing')}</p>`}
   <h3>${T('sandT')}</h3><ul>${sandList().map(([k,L])=>{const d=sands[k]||{};return `<li>${esc(sandN(L))}: ${T('sandLeft')} ${d.left||0} · ${T('sandNeed')} ${d.need||0}</li>`}).join('')}</ul>
   <h3>${T('sumPrep')} (${pp.length})</h3>${pp.length?`<ul>${pp.map(p=>`<li>${esc(ptx(p))} · ${SECN(p.section)}</li>`).join('')}</ul>`:`<p class="note">${T('prepNone')}</p>`}
   <p><button class="btn" data-act="sumClose">${T('close')}</button></p></div></div>`}
-function checkEvening(){if(!ready||!st.role)return;const d=new Date();if(d.getHours()<23)return;const k=todayKey();if(ls.get('inv-sum-'+APP_ROLE,'')===k)return;
-  ls.set('inv-sum-'+APP_ROLE,k);st.sumOpen=true;render();
-  try{if('Notification' in window&&Notification.permission==='granted'){const body=summaryText()||T('nothing');
-    const opts={body:body.slice(0,900),icon:'icon-192.png',tag:'evening-'+k};
-    if(navigator.serviceWorker&&navigator.serviceWorker.ready)navigator.serviceWorker.ready.then(r=>r.showNotification(T('sumT'),opts)).catch(()=>new Notification(T('sumT'),opts));else new Notification(T('sumT'),opts)}}catch(e){}}
+function reminderTime(){const saved=ls.get('mes-evening-time-'+rid,'23:00');return /^([01]\d|2[0-3]):[0-5]\d$/.test(saved)?saved:'23:00'}
+function notificationSettingsHTML(){return `<section class="supplier-bulk"><h3 style="margin:0">🔔 ${trUI('تذكير نهاية اليوم','Rappel de fin de journée','End-of-day reminder')}</h3>
+  <form id="eveningForm" class="codes" style="border:0;padding:0;box-shadow:none"><label>${trUI('وقت التذكير (وقت هذا الجهاز)','Heure du rappel (heure locale)','Reminder time (device time)')}<input type="time" id="eveningTime" value="${esc(reminderTime())}" required></label><button class="btn" type="submit">${T('saved')}</button></form>
+  <p class="note">${trUI('التذكير يعمل عندما يكون التطبيق نشطاً. الإشعارات أثناء إغلاقه تتطلب تفعيل خدمة الإشعارات.','Rappel lorsque l’application est active. Les notifications lorsque l’application est fermée nécessitent le service push.','Reminder while the app is active. Closed-app notifications require the push service.')}</p>${notifBtn()}</section>`}
+function checkEvening(){
+  if(!ready||st.role!=='admin'||!rid||!loaded)return;const d=new Date();const [h,m]=reminderTime().split(':').map(Number);
+  if(d.getHours()*60+d.getMinutes()<h*60+m)return;
+  const waiting=newReqs(),todo=preps.filter(p=>!p.done);if(!waiting.length&&!todo.length)return;
+  const k=todayKey(),key='mes-reminder-'+rid;if(ls.get(key,'')===k)return;
+  ls.set(key,k);st.sumOpen=true;render();
+  const title=trUI('الطلبيات والتجهيزات بانتظار المراجعة','Commandes et préparations à vérifier','Orders and preparations to review');
+  const body=`${waiting.length} ${trUI('صنف بانتظار الطلب','articles à commander','items to order')} · ${todo.length} ${trUI('تجهيز غير مكتمل','préparations en attente','open preparations')}`;
+  if('Notification' in window&&Notification.permission==='granted'){
+    const opts={body,icon:'icon-192.png',tag:'mes-evening-'+rid+'-'+k,data:{url:'./?tab=order'}};
+    if(navigator.serviceWorker)navigator.serviceWorker.ready.then(w=>w.showNotification(title,opts)).catch(()=>{});else try{new Notification(title,opts)}catch(e){}
+  }
+}
 setInterval(checkEvening,30000);
-async function enableNotif(){if(!('Notification' in window)){toast(T('notifNo'));return}try{const r=await Notification.requestPermission();toast(r==='granted'?T('notifOk'):T('notifNo'));render()}catch(e){toast(T('notifNo'))}}
+const MES_PUSH_VAPID_KEY='';
+let mesMessaging=null,mesDeviceRef=null;
+async function registerPush(){
+  if(!MES_PUSH_VAPID_KEY||!rid||!me||!db||!navigator.serviceWorker)return false;
+  const scope=rid,uid=me;
+  if(!firebase.messaging){await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js';script.onload=resolve;script.onerror=reject;document.head.appendChild(script)})}
+  if(!firebase.messaging.isSupported())return false;
+  mesMessaging=firebase.messaging();const sw=await navigator.serviceWorker.ready;
+  const token=await mesMessaging.getToken({vapidKey:MES_PUSH_VAPID_KEY,serviceWorkerRegistration:sw});
+  if(!token||scope!==rid||uid!==me)return false;
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));const id=[...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  const ref=db.collection('restaurants').doc(scope).collection('notificationDevices').doc(uid).collection('tokens').doc(id);
+  await ref.set({token,audience:APP_ROLE,at:Date.now()});mesDeviceRef=ref;return true
+}
+async function unregisterPush(){
+  if(mesDeviceRef)try{await mesDeviceRef.delete()}catch(e){}
+  if(mesMessaging)try{await mesMessaging.deleteToken()}catch(e){}
+  mesDeviceRef=null;mesMessaging=null;
+}
+async function enableNotif(){if(!('Notification' in window)){toast(T('notifNo'));return}try{const r=await Notification.requestPermission();if(r==='granted'&&MES_PUSH_VAPID_KEY){if(!await registerPush())throw Error('not registered')}toast(r==='granted'?T('notifOk'):T('notifNo'));render()}catch(e){toast(T('notifNo'))}}
+
 function prepListHTML(sec,admin){const L=prepFor(sec);
   return L.length?L.map(p=>`<div class="prep${p.done?' done':''}" data-pid="${esc(p.id)}"><input type="checkbox" data-pdone${p.done?' checked':''} aria-label="${T('prepDone')}"><span><span class="tx">${esc(ptx(p))}</span>${p.done&&p.doneAt?`<small>${T('prepDone')} · ${ago(p.doneAt)}</small>`:''}</span>${admin?`<button class="del${confirmId==='p'+p.id?' sure':''}" data-pdel>${confirmId==='p'+p.id?T('sure'):T('del')}</button>`:'<span></span>'}</div>`).join(''):`<div class="empty"><b>${T('prepNone')}</b>${T('prepNote')}</div>`}
 const notifBtn=()=>('Notification' in window)?(Notification.permission==='granted'?`<p class="note">🔔 ${T('notifOk')}</p>`:`<p><button class="btn g" data-act="notif">🔔 ${T('notifOn')}</button></p><p class="note">${T('notifNote')}</p>`):'';
@@ -579,28 +709,26 @@ function stageHTML(){
     <p><button class="link" data-act="authMode">${A.mode==='signup'?T('haveAcc'):T('newAcc')}</button> · <button class="link" data-act="forgot">${T('forgot')}</button></p>`);
   if(st.stage==='create')return stageWrap(T('createT'),`<form id="createForm" class="codes" autocomplete="off">
     <label>${T('restName')}<input id="cr-name" required maxlength="60"></label>
-    ${st.oldData?`<label style="display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink)"><input type="checkbox" id="cr-import" style="width:22px;height:22px;min-height:0" checked>${T('importOld')}</label>`:''}
+    
     <div class="err">${esc(st.auth.err)}</div><button class="btn" type="submit">${T('createB')}</button></form><p><button class="link" data-act="logout">${T('signOut')}</button></p>`);
   return stageWrap(T('appA'),`<p>${T('connecting')}</p>`);
 }
 async function afterLogin(u){me=u.uid;st.stage='loading';render();
   try{const q=await db.collection('restaurants').where('ownerUid','==',u.uid).get();
-    if(q.empty){try{const o=await db.collection('catalog').limit(1).get();st.oldData=!o.empty}catch(e){st.oldData=false}st.stage='create';render();return}
+    if(q.empty){st.stage='create';render();return}
     const pick=ls.get('pro-rid',null);const d=q.docs.find(x=>x.id===pick)||q.docs[0];openRestaurant(d.id)}
   catch(e){st.auth.err=T('authErr')+(e.code||e.message||'');st.stage='auth';render()}}
-function openRestaurant(id){rid=id;ls.set('pro-rid',id);st.stage=null;st.role='admin';startListeners();render()}
-async function createRestaurant(name,doImport){
+function openRestaurant(id){rid=id;st.tab=new URLSearchParams(location.search).get('tab')==='order'?'order':'alerts';selectedItems.clear();insightRows=null;insightScope='';ls.set('pro-rid',id);st.stage=null;st.role='admin';startListeners();render();loadInsights();if(MES_PUSH_VAPID_KEY&&'Notification' in window&&Notification.permission==='granted')registerPush().catch(()=>{})}
+async function createRestaurant(name){
   let code=genCode();for(let i=0;i<5;i++){const j=await db.collection('joinCodes').doc(code).get();if(!j.exists)break;code=genCode()}
   const ref=db.collection('restaurants').doc();
   await ref.set({name,ownerUid:me,joinCode:code,createdAt:Date.now()});
   await db.collection('joinCodes').doc(code).set({rid:ref.id,owner:me});
-  if(doImport){for(const c of ['catalog','stock','prep','sandwich','history']){const snap=await db.collection(c).get();let batch=db.batch(),n=0;
-    for(const d of snap.docs){batch.set(ref.collection(c).doc(d.id),d.data());if(++n%400===0){await batch.commit();batch=db.batch()}}if(n%400)await batch.commit()}}
   openRestaurant(ref.id)}
 async function newJoinCode(){const old=rest&&rest.joinCode;const code=genCode();
   await db.collection('joinCodes').doc(code).set({rid,owner:me});await R().update({joinCode:code});if(old)db.collection('joinCodes').doc(old).delete().catch(()=>{});toast(T('saved'))}
 function accountHTML(){const ms=Object.entries(members);const url=location.href.replace(/pro-admin\/.*$/,'pro-staff/');
-  return `<form id="restForm" class="codes"><label>${T('restName')}<input id="rs-name" maxlength="60" value="${esc(shopName())}"></label><button class="btn" type="submit">${T('saveName')}</button></form>
+  return notificationSettingsHTML()+mailboxHTML()+`<form id="restForm" class="codes"><label>${T('restName')}<input id="rs-name" maxlength="60" value="${esc(shopName())}"></label><button class="btn" type="submit">${T('saveName')}</button></form>
   <h2 style="font-size:20px;margin:24px 0 4px">${T('joinCodeT')}</h2><p class="note">${T('joinCodeNote')}</p>
   <div class="codes" style="text-align:center"><div dir="ltr" style="font-size:40px;font-weight:800;letter-spacing:.18em">${esc((rest&&rest.joinCode)||'…')}</div>
   <p class="note" style="margin:0">${T('staffLink')}:<br><a href="${esc(url)}" dir="ltr" style="color:var(--acc);word-break:break-all">${esc(url)}</a></p>
@@ -628,21 +756,83 @@ async function bulkParse(){const text=(($('bulkText')||{}).value||'').trim();st.
   st.bulk=items.map(x=>({...x,on:!view().some(i=>i.name===x.name||nm(i)===x.name)}));st.bulkBusy=false;render()}
 async function bulkAdd(){const L=(st.bulk||[]).filter(x=>x.on);for(const x of L){const id='i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);await write('catalog',id,catBody({section:st.sec,freq:st.freq,name:x.name,unit:x.unit,cat:x.cat,names:Object.keys(x.names||{}).length?x.names:undefined}))}
   toast(`${T('presetDone')} (${L.length})`);st.bulk=null;st.bulkText='';render()}
+function validSupplierEmail(v){return typeof v==='string'&&v.length<=80&&/^[^\s<>@?&#,;]+@[^\s<>@?&#,;]+\.[^\s<>@?&#,;]+$/.test(v)}
 function supText(supId,L){const sp=suppliers[supId]||{};const lg=sp.lang||'fr';const d=new Date();
   const nmL=i=>(i.names&&i.names[lg])||i.name;const unL=i=>UNITS[i.unit]?UNITS[i.unit][lg]:(i.unit||'');
   const hi={ar:'مرحبا، طلبية',fr:'Bonjour, commande',en:'Hello, order from'}[lg]||'Bonjour, commande';const th={ar:'شكراً',fr:'Merci',en:'Thank you'}[lg]||'Merci';
   return `${hi} ${shopName()} – ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}\n`+L.map(i=>`• ${nmL(i)}: ${fmt(Q(i.id))} ${unL(i)}`).join('\n')+`\n${th}`}
+// Google OAuth client ID is public; configure it in the console before enabling.
+const GMAIL_OAUTH_CLIENT_ID='';
+if(GMAIL_OAUTH_CLIENT_ID){const googleScript=document.createElement('script');googleScript.src='https://accounts.google.com/gsi/client';googleScript.async=true;document.head.appendChild(googleScript);}
+const MAIL_SCOPE='https://www.googleapis.com/auth/gmail.send';
+let mailAuth=null,mailConnecting=false,mailSending=false;
+const mailReceipts=new Map();
+const mailboxReady=()=>!!mailAuth&&mailAuth.uid===me&&mailAuth.rid===rid&&mailAuth.expiresAt>Date.now()+30000;
+function mailboxHTML(){return `<section class="supplier-bulk"><h3 style="margin:0">✉ ${trUI('إرسال الطلبات بالبريد','Envoi des commandes par e-mail','Send orders by email')}</h3>
+  <p class="note">${mailboxReady()?esc(mailAuth.email):trUI('إرسال مباشر من بريد الإدارة بعد الربط الآمن.','Envoi direct depuis votre messagerie après connexion sécurisée.','Send directly from the manager’s mailbox after secure connection.')}</p>
+  ${GMAIL_OAUTH_CLIENT_ID?`<button class="btn" data-act="connectMail"${mailConnecting?' disabled':''}>${mailboxReady()?trUI('تجديد الربط','Renouveler la connexion','Reconnect'):trUI('اربط Gmail','Connecter Gmail','Connect Gmail')}</button>`:`<p class="note">${trUI('الإرسال المباشر غير مفعّل بعد. ما زال فتح مسودة البريد متاحاً.','Envoi direct non activé ; la préparation d’un e-mail reste disponible.','Direct sending is not enabled yet; drafting an email is still available.')}</p>`}
+  ${mailboxReady()?`<button class="btn g" data-act="disconnectMail">${trUI('قطع ربط البريد','Déconnecter la messagerie','Disconnect mail')}</button>`:''}</section>`}
+function connectMailbox(){
+  if(!GMAIL_OAUTH_CLIENT_ID||!window.google?.accounts?.oauth2||st.role!=='admin'||mailConnecting){toast(T('notSaved'));return}
+  const owner=firebase.auth().currentUser; if(!owner?.email||owner.uid!==me)return;
+  const scope=rid;mailConnecting=true;
+  const finish=()=>{mailConnecting=false;render()};
+  try{const client=google.accounts.oauth2.initTokenClient({client_id:GMAIL_OAUTH_CLIENT_ID,scope:MAIL_SCOPE+' openid email',include_granted_scopes:false,login_hint:owner.email,
+    callback:async response=>{try{
+      if(response.error||!response.access_token||!google.accounts.oauth2.hasGrantedAllScopes(response,MAIL_SCOPE,'openid','email'))throw Error('consent');
+      const info=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+response.access_token}});
+      const identity=await info.json();if(!info.ok||!identity.email_verified||String(identity.email).toLowerCase()!==String(owner.email).toLowerCase()||rid!==scope||me!==owner.uid)throw Error('account mismatch');
+      mailAuth={token:response.access_token,expiresAt:Date.now()+Number(response.expires_in)*1000,uid:owner.uid,rid:scope,email:identity.email};toast(trUI('تم ربط البريد','Messagerie connectée','Mailbox connected'))
+    }catch(e){mailAuth=null;toast(trUI('تعذر ربط نفس حساب الإدارة','Connexion du compte administrateur impossible','Could not connect the same administrator account'))}finally{finish()}},
+    error_callback:()=>{finish();toast(T('notSaved'))}});client.requestAccessToken({prompt:'consent'})
+  }catch(e){finish();toast(T('notSaved'))}
+}
+function disconnectMailbox(){const token=mailAuth?.token;mailAuth=null;if(token&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(token,()=>{});render()}
+function utf8Base64(text){let bytes=new TextEncoder().encode(text),binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);return btoa(binary)}
+function gmailRaw(to,subject,body){if(!validSupplierEmail(to))throw Error('invalid recipient');
+  const encodedSubject='=?UTF-8?B?'+utf8Base64(subject.replace(/[\r\n]+/g,' ').slice(0,200))+'?=';
+  const encodedBody=utf8Base64(body).match(/.{1,76}/g)?.join('\r\n')||'';
+  return utf8Base64(['To: '+to,'Subject: '+encodedSubject,'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',encodedBody].join('\r\n')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
+}
+function supplierSnapshot(k){return reqs().filter(i=>S(i.id).status!=='ordered'&&((i.supplier&&suppliers[i.supplier]?i.supplier:'')===k)).map(i=>({id:i.id,qty:Q(i.id),at:S(i.id).at,by:S(i.id).by})).sort((a,b)=>a.id.localeCompare(b.id))}
+function matchingStock(row,doc){return doc.exists&&doc.data().status==='requested'&&doc.data().qty===row.qty&&doc.data().at===row.at&&doc.data().by===row.by}
+async function markSupplierOrder(snapshot,receipt){
+  const scope=rid,owner=me;const refs=snapshot.map(x=>R().collection('stock').doc(x.id));
+  const history=R().collection('history');const rows=snapshot.map(x=>cat.find(i=>i.id===x.id));if(rows.some(i=>!i))throw Error('missing item');
+  const d=new Date();const docs=rows.map(()=>history.doc());
+  await db.runTransaction(async tx=>{const current=await Promise.all(refs.map(ref=>tx.get(ref)));if(rid!==scope||me!==owner||!current.every((doc,i)=>matchingStock(snapshot[i],doc)))throw Error('changed order');
+    refs.forEach((ref,i)=>{tx.update(ref,{status:'ordered'});const it=rows[i],q=snapshot[i].qty;tx.set(docs[i],{date:ymd(d),month:ymd(d).slice(0,7),at:Date.now(),itemId:it.id,name:it.name,names:it.names||null,unit:it.unit||'',qty:q,price:+it.price||0,supplier:it.supplier||'',cat:catOf(it),section:it.section,freq:it.freq})})
+  });
+}
+async function sendSupplierEmail(k){
+  if(!mailboxReady()||mailSending||st.role!=='admin'||!db)return;
+  const sp=suppliers[k];if(!sp||!validSupplierEmail(sp.email))return;
+  const snapshot=supplierSnapshot(k);if(!snapshot.length)return;
+  const L=snapshot.map(x=>cat.find(i=>i.id===x.id));const body=supText(k,L);const key=JSON.stringify([rid,k,snapshot]);if(mailReceipts.has(key)){toast(trUI('تم إرسال هذا الطلب؛ راجع التأكيد قبل إعادة الإرسال','Commande déjà envoyée ; vérifiez la confirmation','Order already sent; verify before resending'));return}
+  if(!window.confirm(trUI('إرسال الطلب إلى ','Envoyer la commande à ','Send order to ')+sp.email+'\n\n'+body))return;
+  mailSending=true;const scope=rid,owner=me;
+  try{
+    const actual=await Promise.all(snapshot.map(row=>R().collection('stock').doc(row.id).get({source:'server'})));if(scope!==rid||owner!==me||!mailboxReady()||suppliers[k]?.email!==sp.email||!actual.every((doc,i)=>matchingStock(snapshot[i],doc)))throw Error('changed order');
+    // Do not automatically retry on ambiguous network failures.
+    const raw=gmailRaw(sp.email,T('orderOf')+' '+shopName(),body);mailReceipts.set(key,'attempted');
+    const result=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+mailAuth.token,'Content-Type':'application/json'},body:JSON.stringify({raw})});
+    if(!result.ok){if(result.status===401){mailAuth=null;mailReceipts.delete(key)}else if(result.status>=400&&result.status<500&&result.status!==429)mailReceipts.delete(key);throw Error('email rejected')}
+    const j=await result.json();if(!j.id)throw Error('unknown email result');mailReceipts.set(key,j.id);
+    try{await markSupplierOrder(snapshot,j.id);toast(trUI('تم إرسال الطلب وتسجيله','Commande envoyée et enregistrée','Order sent and recorded'))}
+    catch(e){toast(trUI('تم إرسال البريد، لكن الطلب تغير أو لم يُسجَّل. راجع القائمة قبل التكرار.','E-mail envoyé, mais commande non enregistrée. Vérifiez avant de renvoyer.','Email sent, but order not recorded. Review before resending.'))}
+  }catch(e){toast(trUI('لم نتمكن من تأكيد الإرسال. راجع البريد المرسل قبل المحاولة مجدداً.','Envoi non confirmé. Vérifiez les messages envoyés avant réessai.','Send not confirmed. Check Sent mail before retrying.'))}
+  finally{mailSending=false;render()}
+}
 function supplierOrdersHTML(){const pend=reqs().filter(i=>S(i.id).status!=='ordered');
-  if(!pend.length)return `<div class="empty"><b>${T('nothing')}</b>${T('supNone')}</div>`;
+  if(!pend.length)return mailboxHTML()+`<div class="empty"><b>${T('nothing')}</b>${T('supNone')}</div>`;
   const groups={};for(const i of pend){const k=i.supplier&&suppliers[i.supplier]?i.supplier:'';(groups[k]=groups[k]||[]).push(i)}
   const keys=Object.keys(groups).sort((a,b)=>(a===''?1:0)-(b===''?1:0));
-  return `<p class="note">${T('supNote')}</p>`+keys.map(k=>{const L=groups[k];const sp=suppliers[k];const txt=encodeURIComponent(sk=k?supText(k,L):'');
+  return mailboxHTML()+`<p class="note">${T('supNote')}</p>`+keys.map(k=>{const L=groups[k];const sp=suppliers[k];const txt=encodeURIComponent(k?supText(k,L):'');
     const phone=sp&&sp.phone?String(sp.phone).replace(/[^\d+]/g,'').replace(/^\+/,'').replace(/^0(?=\d{9}$)/,'33'):'';
     return `<div class="sand" data-sup="${esc(k)}"><h3>${k?esc(sp.name):T('supNo')} <small class="meta">(${L.length})</small></h3>
     ${L.map(i=>`<div class="r2"><span>${esc(nm(i))}</span><b>${fmt(Q(i.id))} ${esc(un(i))}</b></div>`).join('')}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${k&&phone?`<a class="btn" style="text-decoration:none" href="https://wa.me/${phone}?text=${txt}" target="_blank" rel="noopener">WhatsApp</a>`:''}${k&&sp.email?`<a class="btn g" style="text-decoration:none" href="mailto:${esc(sp.email)}?subject=${encodeURIComponent(T('orderOf')+' '+shopName())}&body=${txt}">${T('email')}</a>`:''}<button class="btn g" data-act="supCopy">${T('copy')}</button><button class="btn g" data-act="supDone">✓ ${T('didOrder')}</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${k&&phone?`<a class="btn" style="text-decoration:none" href="https://wa.me/${phone}?text=${txt}" target="_blank" rel="noopener">WhatsApp</a>`:''}${k&&validSupplierEmail(sp.email)?`<a class="btn g" style="text-decoration:none" href="mailto:${encodeURIComponent(sp.email)}?subject=${encodeURIComponent(T('orderOf')+' '+shopName())}&body=${txt}">${T('email')}</a>`:''}${k&&validSupplierEmail(sp.email)&&mailboxReady()?`<button class="btn" data-act="sendSupplierEmail"${mailSending?' disabled':''}>${trUI('أرسل مباشرة','Envoyer directement','Send directly')}</button>`:''}<button class="btn g" data-act="supCopy">${T('copy')}</button><button class="btn g" data-act="supDone">✓ ${T('didOrder')}</button></div>
     ${k&&!phone&&!sp.email?`<p class="note">${T('supAddContact')}</p>`:''}${!k?`<p class="note">${T('supLink')}</p>`:''}</div>`}).join('')}
-let sk='';
 function supplierFormHTML(){const L=Object.entries(suppliers);
   return `<h2 style="font-size:20px;margin:24px 0 4px">${T('supT')}</h2><p class="note">${T('supHelp')}</p>
   <form id="supForm" class="add" autocomplete="off" style="grid-template-columns:1fr 1fr"><label class="nm" style="grid-column:1/-1">${T('supName')}<input id="sp-name" required maxlength="40" placeholder="${T('supPh')}"></label>
@@ -724,7 +914,7 @@ async function runActions(idx){const m=st.chat[idx];if(!m||m.done)return;let n=0
   m.done=true;toast(`✓ ${n}`);render()}
 function draftLinks(a){const sp=a.supplier&&suppliers[a.supplier];const txt=encodeURIComponent(a.text||'');
   const phone=sp&&sp.phone?String(sp.phone).replace(/[^\d+]/g,'').replace(/^\+/,'').replace(/^0(?=\d{9}$)/,'33'):'';
-  return `<div class="draft"><pre>${esc(a.text||'')}</pre><div style="display:flex;gap:6px;flex-wrap:wrap">${phone?`<a class="btn" style="text-decoration:none" href="https://wa.me/${phone}?text=${txt}" target="_blank" rel="noopener">WhatsApp</a>`:''}${sp&&sp.email?`<a class="btn g" style="text-decoration:none" href="mailto:${esc(sp.email)}?subject=${encodeURIComponent(T('orderOf')+' '+shopName())}&body=${txt}">${T('email')}</a>`:''}<button class="btn g" data-copytxt="${esc(a.text||'')}">${T('copy')}</button></div></div>`}
+  return `<div class="draft"><pre>${esc(a.text||'')}</pre><div style="display:flex;gap:6px;flex-wrap:wrap">${phone?`<a class="btn" style="text-decoration:none" href="https://wa.me/${phone}?text=${txt}" target="_blank" rel="noopener">WhatsApp</a>`:''}${sp&&validSupplierEmail(sp.email)?`<a class="btn g" style="text-decoration:none" href="mailto:${encodeURIComponent(sp.email)}?subject=${encodeURIComponent(T('orderOf')+' '+shopName())}&body=${txt}">${T('email')}</a>`:''}<button class="btn g" data-copytxt="${esc(a.text||'')}">${T('copy')}</button></div></div>`}
 function assistHTML(){
   const msgs=st.chat.map((m,i)=>{if(m.who==='me')return `<div class="msg me">${esc(m.text)}</div>`;
     const acts=(m.acts||[]).filter(a=>a.type!=='draft'&&a.type!=='support');const drafts=(m.acts||[]).filter(a=>a.type==='draft');const sup=(m.acts||[]).find(a=>a.type==='support');
@@ -780,9 +970,15 @@ app.addEventListener('click',async e=>{
   if(b.dataset.act==='authMode'){st.auth.mode=st.auth.mode==='signup'?'login':'signup';st.auth.err='';render();return}
   if(b.dataset.act==='forgot'){const em=($('au-email')||{}).value||'';if(!em){st.auth.err=T('email');render();return}firebase.auth().sendPasswordResetEmail(em).then(()=>toast(T('resetSent'))).catch(e=>{st.auth.err=T('authErr')+(e.code||'');render()});return}
   if(b.hasAttribute('data-cdel')){const k=b.closest('[data-cid]').dataset.cid;if(confirmId==='c'+k){confirmId=null;R().update({counters:((rest&&rest.counters)||[]).filter(c=>c.id!==k)}).catch(()=>toast(T('notSaved')))}else{confirmId='c'+k;render()}return}
+  if(b.dataset.act==='connectMail'){connectMailbox();return}
+  if(b.dataset.act==='disconnectMail'){disconnectMailbox();return}
+  if(b.dataset.act==='sendSupplierEmail'){const k=b.closest('[data-sup]')?.dataset.sup;if(k)await sendSupplierEmail(k);return}
+  if(b.dataset.act==='supplierSelectAll'){view().forEach(i=>selectedItems.add(i.id));render();return}
+  if(b.dataset.act==='supplierSelectNone'){selectedItems.clear();render();return}
+  if(b.dataset.act==='refreshInsights'){loadInsights(true);return}
   if(b.dataset.act==='supCopy'||b.dataset.act==='supDone'){const k=b.closest('[data-sup]').dataset.sup;const L=reqs().filter(i=>S(i.id).status!=='ordered'&&((i.supplier&&suppliers[i.supplier]?i.supplier:'')===k));
     if(b.dataset.act==='supCopy'){const txt=k?supText(k,L):L.map(i=>`• ${nm(i)}: ${fmt(Q(i.id))} ${un(i)}`).join('\n');navigator.clipboard.writeText(txt).then(()=>toast(T('copied'))).catch(()=>toast(T('copyFail')))}
-    else{for(const i of L){logOrder(i);write('stock',i.id,{...S(i.id),status:'ordered'})}toast(`${T('loggedN')} (${L.length})`)}return}
+    else{try{const snapshot=supplierSnapshot(k);if(!snapshot.length)return;await markSupplierOrder(snapshot);toast(`${T('loggedN')} (${snapshot.length})`)}catch(e){toast(T('notSaved'))}}return}
   if(b.hasAttribute('data-sdel')){const k=b.closest('[data-sid]').dataset.sid;if(confirmId==='s'+k){confirmId=null;R().collection('suppliers').doc(k).delete().catch(()=>toast(T('notSaved')))}else{confirmId='s'+k;render()}return}
   if(b.dataset.preset){addTypePreset(b.dataset.preset);return}
   if(b.dataset.rpa){reportAction(b.closest('[data-rp]').dataset.rp,b.dataset.rpa).catch(()=>toast(T('notSaved')));return}
@@ -797,7 +993,7 @@ app.addEventListener('click',async e=>{
   if(b.dataset.act==='bulkClear'){st.bulk=null;render();return}
   if(b.dataset.act==='newCode'){newJoinCode().catch(()=>toast(T('notSaved')));return}
   if(b.hasAttribute('data-mdel')){const u=b.closest('[data-uid]').dataset.uid;if(confirmId==='m'+u){confirmId=null;R().collection('members').doc(u).delete().then(()=>newJoinCode()).then(()=>toast(T('rmRot'))).catch(()=>toast(T('notSaved')))}else{confirmId='m'+u;render()}return}
-  if(b.dataset.act==='logout'){if(APP_ROLE==='admin'){firebase.auth().signOut().then(()=>location.reload())}else{ls.set('pro-rid',null);location.reload()}return}
+  if(b.dataset.act==='logout'){if(mailSending){toast(T('connecting'));return}await unregisterPush();mailAuth=null;if(APP_ROLE==='admin'){firebase.auth().signOut().then(()=>location.reload())}else{ls.set('pro-rid',null);location.reload()}return}
   if(b.dataset.sec){st.sec=b.dataset.sec;ls.set('inv-sec',st.sec);confirmId=null;render();return}
   if(b.dataset.freq){st.freq=b.dataset.freq;confirmId=null;render();return}
   if(b.dataset.afreq){st.afreq=b.dataset.afreq;render();return}
@@ -807,7 +1003,7 @@ app.addEventListener('click',async e=>{
     if(P.act==='print'){st.pick=null;render();printOrders(P.freq,sel)}else{b.dataset.label=b.textContent;pdfOrders(P.freq,b,sel).then(()=>{st.pick=null;render()})}return}
   if(b.id==='printPrep'){printPreps();return}
   if(b.dataset.tab==='report'&&st.tab!=='report'){st.tab='report';st.rdata=null;render();loadReport();return}
-  if(b.dataset.tab){st.tab=b.dataset.tab;st.err='';confirmId=null;render();return}
+  if(b.dataset.tab){st.tab=b.dataset.tab;st.err='';confirmId=null;render();if(st.tab==='alerts')loadInsights();return}
   if(b.id==='exportBtn'){const blob=new Blob([JSON.stringify({app:'restaurant-stock',v:1,at:Date.now(),cat,stock,codes},null,1)],{type:'application/json'});const a=document.createElement('a');const d=new Date();a.href=URL.createObjectURL(blob);a.download=`restaurant-backup-${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);return}
   const row=b.closest('[data-id]');const it=row&&cat.find(i=>i.id===row.dataset.id);
   if(b.dataset.d&&it){setQty(it.id,Math.max(0,Q(it.id)+(+b.dataset.d)));return}
@@ -829,11 +1025,12 @@ app.addEventListener('change',e=>{
   {const br=t.closest&&t.closest('[data-bi]');if(br&&st.bulk){const x=st.bulk[+br.dataset.bi];if(t.hasAttribute('data-bsel'))x.on=t.checked;if(t.hasAttribute('data-bunit'))x.unit=t.value;if(t.hasAttribute('data-bcat'))x.cat=t.value;if(t.hasAttribute('data-bsel'))render();return}}
   if(t.id==='repDate'){st.rday=t.value;loadReport();return}
   if(t.id==='repMonthIn'){st.rmonth=t.value;loadReport();return}
+  if(t.hasAttribute('data-supplier-select')){const id=t.closest('[data-id]')?.dataset.id;if(id){if(t.checked)selectedItems.add(id);else selectedItems.delete(id)}render();return}
   if(t.dataset&&t.dataset.sf){setSand(t.closest('[data-sk]').dataset.sk,t.dataset.sf,t.value);return}
   if(t.id==='pickAll'&&st.pick){st.pick.sel=t.checked?st.pick.cats.slice():[];render();return}
   if(t.dataset&&t.dataset.pk&&st.pick){const k=t.dataset.pk;st.pick.sel=t.checked?[...new Set([...st.pick.sel,k])]:st.pick.sel.filter(x=>x!==k);render();return}
   if(t.hasAttribute&&t.hasAttribute('data-pdone')){const id=t.closest('[data-pid]').dataset.pid;const p=preps.find(x=>x.id===id);if(p&&db){const body={text:p.text,section:p.section,at:p.at||Date.now(),by:p.by||'',done:t.checked};if(p.texts)body.texts=p.texts;if(t.checked){body.doneAt=Date.now();body.doneBy=me||''}R().collection('prep').doc(id).set(body).catch(()=>toast(T('notSaved')))}return}
-  if(t.id==='langSel'){lang=t.value;ls.set('inv-lang',lang===devLang?null:lang);render();return}
+  if(t.id==='langSel'){langPref=LANGS[t.value]?t.value:null;lang=langPref||devLang;ls.set('inv-lang',langPref);render();return}
   if(t.id==='fsizeSel'){st.fsize=t.value;ls.set('inv-fsize',t.value);return}
   if(t.id==='paperSel'){st.paper=t.value;ls.set('inv-paper',t.value);return}
   if(t.id==='a-unit'){st.lastUnit=t.value;return}
@@ -850,9 +1047,11 @@ app.addEventListener('submit',async e=>{
   if(f.id==='authForm'){const em=$('au-email').value.trim(),pw=$('au-pw').value;st.auth.email=em;st.auth.err='';
     const fn=st.auth.mode==='signup'?firebase.auth().createUserWithEmailAndPassword(em,pw):firebase.auth().signInWithEmailAndPassword(em,pw);
     fn.catch(e=>{st.auth.err=T('authErr')+(e.code||e.message||'');render()});return}
-  if(f.id==='createForm'){const name=$('cr-name').value.trim();if(!name)return;const imp=!!($('cr-import')&&$('cr-import').checked);const btn=f.querySelector('button[type=submit]');btn.disabled=true;btn.textContent=imp?T('importing'):T('connecting');
-    createRestaurant(name,imp).catch(e=>{st.auth.err=T('authErr')+(e.code||e.message||'');render()});return}
+  if(f.id==='createForm'){const name=$('cr-name').value.trim();if(!name)return;const btn=f.querySelector('button[type=submit]');btn.disabled=true;btn.textContent=imp?T('importing'):T('connecting');
+    createRestaurant(name).catch(e=>{st.auth.err=T('authErr')+(e.code||e.message||'');render()});return}
   if(f.id==='chatForm'){const v=$('chatText').value.trim();if(!v||st.chatBusy)return;if(!window.aiAsk){toast(T('asFail'));return}st.chatText='';askAssistant(v);return}
+  if(f.id==='eveningForm'){const value=$('eveningTime').value;if(/^([01]\d|2[0-3]):[0-5]\d$/.test(value)){ls.set('mes-evening-time-'+rid,value);toast(T('saved'));render()}return}
+  if(f.id==='bulkSupplierForm'){const id=$('bulkSupplier').value;await commitSupplierBulk(id);return}
   if(f.id==='supForm'){const name=$('sp-name').value.trim();if(!name)return;R().collection('suppliers').add({name:name.slice(0,40),phone:$('sp-phone').value.trim().slice(0,30),email:$('sp-email').value.trim().slice(0,80),lang:$('sp-lang').value}).then(()=>toast(T('saved'))).catch(()=>toast(T('notSaved')));f.reset();return}
   if(f.id==='cntForm'){const v=$('cn-name').value.trim();if(!v)return;const L=((rest&&rest.counters)||[]).slice();L.push({id:'c'+Date.now().toString(36),name:v.slice(0,40)});R().update({counters:L}).catch(()=>toast(T('notSaved')));$('cn-name').value='';return}
   if(f.id==='restForm'){const v=$('rs-name').value.trim();if(v)R().update({name:v.slice(0,60)}).then(()=>toast(T('saved'))).catch(()=>toast(T('notSaved')));return}
@@ -891,6 +1090,8 @@ app.addEventListener('submit',async e=>{
     render();
   }
 });
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(st.sumOpen||st.pick)){st.sumOpen=false;st.pick=null;render()}});
+window.addEventListener('languagechange',()=>{devLang=(navigator.languages||[navigator.language||'en']).map(l=>String(l).slice(0,2).toLowerCase()).find(l=>LANGS[l])||'en';if(!langPref){lang=devLang;render()}});
 setInterval(()=>{if(st.role==='admin'&&st.tab==='alerts')render()},60000);
 render();
 
