@@ -92,3 +92,59 @@ canvas.pad2{display:block;width:100%;height:190px;background:#fff;border:2px das
 .warning{border:1px solid #d97706;border-radius:12px;padding:12px;background:#fffbeb;color:#92400e;font-weight:700}
 .go{min-height:64px;font-size:1.2rem}
 @media print{body{background:white!important;color:black!important;font-size:10pt}.top,.foot,.note,.toast,.mod,.tabs,button,select,.sig{display:none!important}.band,.wrap{width:100%;max-width:none;padding:0!important}.scroll{overflow:visible!important}table{width:100%;break-inside:auto}tr{break-inside:avoid}th,td{font-size:9pt!important;border-bottom:1px solid #ddd!important}.stack td:before{display:none!important}.stack tr{display:table-row!important}.stack td{display:table-cell!important}.stack thead{display:table-header-group!important}}
+
+/* Café Racines · approved design concept, responsive implementation */
+:root{color-scheme:light;--bg:#f9f6ee;--ink:#143d3b;--mute:#726d62;--acc:#915b36;--accInk:#fff;--soft:#ece8dd;--line:#d8cfbe;--ok:#285c45;--bad:#a52727;--card:#fffcf6;--teal:#143d3b;--copper:#b67a4d}
+.top{background:var(--teal);color:#fff8ec;border-radius:0 0 28px 28px;padding-block:22px 24px}
+.top .wrap{align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-icon{width:53px;height:53px;object-fit:contain;border-radius:15px}
+.brand h1{font-size:clamp(23px,5vw,33px);font-weight:800;line-height:1.15;opacity:1}
+.brand-sub{font-family:Georgia,serif;font-size:15px;letter-spacing:.055em;color:#e6bc98}
+.header-clock{text-align:end;margin-inline-start:auto}
+.top .header-clock .big{font-size:25px;line-height:1.25;color:#fff8ec}
+.top .header-clock .date{font-size:11px;color:#ddd9cc}
+.top .chip{background:rgba(255,255,255,.13);color:#fff8ec}
+.staff-shell .top #chip{display:none}
+.staff-shell main.band{padding:22px max(5vw,16px) 118px!important}
+.staff-shell .wrap{max-width:620px}
+.staff-shell .foot{margin-top:-95px;position:relative;padding-bottom:94px}
+.staff-home{display:grid;gap:16px}
+.greeting{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.greeting h2{margin:0;color:var(--ink);font-size:clamp(24px,6.6vw,36px);line-height:1.28;font-weight:800}
+.greeting p{color:var(--mute);margin:7px 0 0;font-size:13px;font-weight:600}
+.presence{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;border-radius:99px;background:#ede8df;color:#61594c;padding:6px 12px;font-size:12px;font-weight:800}
+.presence i{width:9px;height:9px;border-radius:50%;background:#937d61}
+.presence.active{background:#dce7dc;color:#184d39}.presence.active i{background:#1b6041}
+.elapsed-card{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;padding:25px 14px 23px;border-radius:25px;background:var(--teal);color:#fff8ee;box-shadow:0 6px 25px #143d3b10}
+.elapsed-card small{font-weight:700;font-size:clamp(14px,4vw,19px);color:#e4cbb3}
+.elapsed-card .elapsed{font-size:clamp(46px,13vw,78px);font-family:Georgia,"Times New Roman",serif;font-weight:700;letter-spacing:-.035em;line-height:1.25}
+.elapsed-card>span{font-size:15px;color:#f0dfc8}
+.punch-action{width:100%;border-radius:24px;min-height:64px;display:flex;align-items:center;justify-content:center;gap:18px;font-size:clamp(19px,5vw,29px);font-weight:800;background:#915b36!important;box-shadow:0 6px 14px #924d3218;color:#fff}
+.punch-action.checkin{background:var(--teal)!important}
+.line-icon{width:24px;height:24px;flex:none;vertical-align:middle}
+.punch-action .line-icon{width:29px;height:29px}
+.schedule-card{border:1px solid var(--line);border-radius:15px;background:#eee8db;padding:12px 14px;display:flex;align-items:center;justify-content:center;gap:12px;text-align:center;font-weight:700}
+.schedule-card .line-icon,.metric-card .line-icon{color:#94603a}
+.shift-note{font-size:12px;text-align:center;line-height:1.5;margin-top:-10px}
+.staff-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.metric-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px 6px 16px;text-align:center;display:grid;gap:7px;min-width:0}
+.metric-card span{display:flex;align-items:center;justify-content:center;gap:6px;font-size:clamp(11px,3.2vw,15px);font-weight:700}
+.metric-card .line-icon{width:17px;height:17px}
+.metric-card b{font-size:clamp(21px,6.3vw,34px);line-height:1.35;font-family:Georgia,serif}
+.metric-card:after{content:"";width:40%;height:2px;background:#c08a60;justify-self:center}
+.history-link{display:flex;gap:10px;justify-content:center;align-items:center;background:transparent;color:var(--ink);font-size:14px}
+.staff-nav{position:fixed;bottom:0;left:0;right:0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);background:var(--teal);color:#fff8ec;padding:7px max(5vw,16px) calc(7px + env(safe-area-inset-bottom));box-shadow:0 -4px 20px #143d3b22}
+.staff-nav button{background:transparent;color:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:52px;font-weight:700;font-size:13px;border-radius:12px;padding:4px}
+.staff-nav button[aria-current=page]{color:#eec29f;background:rgba(255,255,255,.07)}
+.staff-nav button:focus-visible{outline-color:#ecc097}
+.account-card,.staff-history{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px}
+.month-history article{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.month-history article small{display:block}
+.admin-shell .top .wrap{align-items:center}
+.admin-shell .tabs button[aria-selected=true]{background:var(--teal);color:#fff8ec}
+.admin-shell .top{border-radius:0 0 18px 18px}
+.lock{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:24px 18px;box-shadow:0 6px 25px #143d3b10}
+@media(min-width:700px){.staff-nav{left:50%;right:auto;transform:translateX(-50%);width:min(640px,100%);border-radius:24px 24px 0 0}.staff-shell main.band{padding-bottom:126px!important}}
+@media(max-width:350px){.metric-card .line-icon{display:none}.brand-icon{width:42px;height:42px}.header-clock .date{font-size:10px}}
+@media print{.staff-nav,.history-link,.punch-action{display:none!important}.staff-shell main.band{padding:0!important}}

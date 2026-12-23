@@ -125,7 +125,7 @@ const okImg=s=>typeof s==='string'&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/
 
 let staff=[],shifts=[],settings={},store=null,ready=false,noteKey='';
 let admin=false,adminOk=false,aTab='today',mOff=0,mFilter='';
-let me=null,idle=null;
+let me=null,idle=null,staffTab='pointage';
 let auditRows=[];
 let auth=null, access=null, authReady=false, authBusy=false, authMessage='', stopping=null, generation=0, writes=0, filesReady=false;
 const tr=(ar,fr,en)=>lang==='ar'?ar:lang==='fr'?fr:en;
@@ -250,7 +250,11 @@ function signPad(title,sub,done){
 function showSig(src,cap){if(!okImg(src))return;modal(`<h3></h3><img alt="${T.sigAlt}" style="width:100%;background:#fff;border-radius:10px;border:1px solid var(--line)"><div class="row" style="margin-top:10px"><button id="n">${T.closeB}</button></div>`,b=>{b.querySelector('h3').textContent=cap;b.querySelector('img').src=src;b.querySelector('#n').onclick=close})}
 
 /* ---------- clock ---------- */
-function tick(){const d=new Date();$('#clock').textContent=hm(d);$('#today').textContent=T.days[d.getDay()]+' '+d.getDate()+' '+T.months[d.getMonth()]+' '+d.getFullYear()}
+function elapsed(ms){const n=Math.max(0,Math.floor(ms/1000));return p2(Math.floor(n/3600))+':'+p2(Math.floor(n/60)%60)+':'+p2(n%60)}
+function shortDur(ms){const n=Math.max(0,Math.round(ms/60000));return p2(Math.floor(n/60))+':'+p2(n%60)}
+function tick(){const d=new Date();$('#clock').textContent=hm(d);$('#today').textContent=T.days[d.getDay()]+' '+d.getDate()+' '+T.months[d.getMonth()]+' '+d.getFullYear();const t=$('#elapsed');if(t)t.textContent=t.dataset?.since?elapsed(Date.now()-Number(t.dataset.since)):hm(d)}
+function navIcon(kind){const paths={pointage:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',history:'<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',account:'<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>'};return '<svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[kind]+'</svg>'}
+function staffNav(){return '<nav class="staff-nav" aria-label="'+tr('التنقل','Navigation','Navigation')+'">'+[['pointage',tr('الدوام','Pointage','Attendance')],['history',tr('السجل','Historique','History')],['account',tr('حسابي','Compte','Account')]].map(([k,label])=>'<button type="button" data-stab="'+k+'" aria-current="'+(staffTab===k?'page':'false')+'">'+navIcon(k)+'<span>'+label+'</span></button>').join('')+'</nav>'}
 tick();setInterval(tick,1000);
 setInterval(()=>{if(!modOn()&&ready&&!writes)render()},30000);
 
@@ -273,19 +277,22 @@ function meView(){
   if(op){const c=calc(op);stat=T.inSince(N(hm(op.in)))+(c.cur&&op.in<c.cur.S&&!s.earlyCount?T.countedFrom(N(hm(c.cur.S))):'')+(c.late?` · <span class="lt">${T.late(mins(c.late))}</span>`:'')+(c.cur?'<br>'+T.mustLeave(N(hm(c.cur.E))):'')}
   const days=[...Array(7)].map((_,i)=>{const d=plusDays(ws,i),x=s.sched&&s.sched[i],list=range(s.id,d.getTime(),plusDays(d,1).getTime());
     const c=sum(list);return `<tr><td>${T.wd[i]} <span class="muted num">${dm(d)}</span></td><td class="num">${schedTxt(x)||`<span class="muted">${T.off}</span>`}</td><td class="num">${list.map(sh=>hm(sh.in)+' – '+(sh.out?hm(sh.out):T.now)).join('<br>')||'–'}</td><td class="n num">${list.length?dur(c.reg):'–'}</td><td class="n num ${c.ot?'ot':''}">${c.ot?'+'+dur(c.ot):'–'}</td></tr>`}).join('');
-  return `<div class="row sp" style="margin-bottom:14px"><h2 style="margin:0">${esc(T.hello(s.name))}</h2><button id="out">${T.lock}</button></div>
-    <div class="status ${op?'in':''}"><span>${line}</span><b>${stat}</b>${op&&longShift(op)?'<p class="warning" role="alert">'+ownWarning()+'</p>':op&&cEndWarning(op)?'<p class="warning" role="status">'+cEndWarning(op)+'</p>':''}
-      <button class="pri go" id="punch">${op?T.btnOut:T.btnIn}</button></div>
-    <div class="total"><small>${T.totMonth}</small><b class="num">${dur(mo.reg+mo.ot)}</b><span>${T.hrs}</span></div>
-    <div class="stats">
-      <div class="stat"><small>${T.totToday}</small><b class="num">${dur(td.reg+td.ot)}</b></div>
-      <div class="stat"><small>${T.totWeek}</small><b class="num">${dur(wk.reg+wk.ot)}</b></div>
-      <div class="stat"><small>${T.sLeft}</small><b class="num lt">${dur(Math.max(0,need-wk.reg))}</b></div>
-      <div class="stat"><small>${T.sOt}</small><b class="num ot">${dur(wk.ot)}</b></div>
-    </div>
-    <div class="sec"><h2>${T.weekT}</h2>
-    <table class="stack"><thead><tr><th>${T.thDay}</th><th>${T.thSched}</th><th>${T.thInOut}</th><th class="n">${T.thCounted}</th><th class="n">${T.thExtra}</th></tr></thead><tbody>${days}</tbody></table>
-    <p class="muted">${T.rules(otMin(),s.earlyCount)}</p></div>`;
+  const current=op?calc(op).cur:null;
+  const date=new Date(now),dateText=T.days[date.getDay()]+'، '+date.getDate()+' '+T.months[date.getMonth()];
+  const highlights=`<div class="staff-metrics">${[[tr('اليوم','Aujourd’hui','Today'),td.reg+td.ot,'pointage'],[tr('الأسبوع','Semaine','Week'),wk.reg+wk.ot,'calendar'],[tr('الشهر','Mois','Month'),mo.reg+mo.ot,'calendar']].map(([label,value,icon])=>`<div class="metric-card"><span>${navIcon(icon)}${label}</span><b class="num" dir="ltr">${shortDur(value)}</b></div>`).join('')}</div>`;
+  const history=`<div class="sec staff-history"><h2>${T.weekT}</h2><table class="stack"><thead><tr><th>${T.thDay}</th><th>${T.thSched}</th><th>${T.thInOut}</th><th class="n">${T.thCounted}</th><th class="n">${T.thExtra}</th></tr></thead><tbody>${days}</tbody></table><div class="stats"><div class="stat"><small>${T.sLeft}</small><b class="num lt">${dur(Math.max(0,need-wk.reg))}</b></div><div class="stat"><small>${T.sOt}</small><b class="num ot">${dur(wk.ot)}</b></div></div><p class="muted">${T.rules(otMin(),s.earlyCount)}</p>
+  <h2>${tr('سجل الشهر الحالي','Historique du mois','Current month history')}</h2><div class="month-history">${range(s.id,monthStart().getTime(),monthStart(1).getTime()).slice().reverse().map(sh=>`<article><div><b>${esc(dateVal(sh.in))}</b><small class="muted" dir="ltr">${hm(sh.in)} – ${sh.out?hm(sh.out):T.stillIn}</small></div><b class="num">${dur(calc(sh).reg+calc(sh).ot)}</b></article>`).join('')||'<p class="muted">'+T.noShifts+'</p>'}</div></div>`;
+  const account=`<section class="sec account-card"><h2>${tr('حسابي','Mon compte','My account')}</h2><p><b>${esc(s.name)}</b></p><p class="muted" dir="ltr">${esc(auth?.currentUser?.email||'')}</p><p>${tr('يبقى الحساب مفتوحاً على هذا الجهاز حتى تسجّل الخروج.','Votre compte reste connecté sur cet appareil jusqu’à la déconnexion.','Your account stays signed in on this device until you sign out.')}</p><button class="pri" id="out">${tr('تسجيل الخروج من الحساب','Déconnexion du compte','Sign out of account')}</button></section>`;
+  return `<div class="staff-home"><div class="greeting"><div><h2>${esc(T.hello(s.name))}</h2><p>${esc(dateText)}</p></div><span class="presence ${op?'active':''}"><i></i>${op?tr('على رأس العمل','En service','On shift'):tr('خارج الدوام','Hors service','Off shift')}</span></div>
+    ${staffTab==='account'?account:staffTab==='history'?highlights+history:`<section class="elapsed-card" aria-label="${tr('الدوام الحالي','Service actuel','Current shift')}"><small>${op?tr('مدة الدوام الحالي','Durée du service actuel','Current shift duration'):tr('الوقت الآن','Heure actuelle','Current time')}</small><b class="elapsed num" dir="ltr" id="elapsed" ${op?'data-since="'+op.in+'"':''}>${op?elapsed(now-op.in):hm(now)}</b><span>${op?tr('دخول','Entrée','Clock in')+' '+hm(op.in):tr('جاهز لتسجيل الدخول','Prêt à pointer','Ready to clock in')}</span></section>
+    <button class="punch-action pri go ${op?'checkout':'checkin'}" id="punch" ${writes?'disabled':''}>${op?T.btnOut:T.btnIn}${navIcon('arrow')}</button>
+    ${op&&longShift(op)?'<p class="warning" role="alert">'+ownWarning()+'</p>':op&&cEndWarning(op)?'<p class="warning" role="status">'+cEndWarning(op)+'</p>':''}
+    <div class="schedule-card">${navIcon('calendar')}<span>${current?tr('نهاية الدوام','Fin du service','Shift ends')+' '+hm(current.E):line}</span></div>
+    <div class="shift-note muted">${stat}</div>
+    ${highlights}
+    <button class="history-link" data-stab="history">${tr('عرض سجل الساعات','Voir l’historique des heures','View hours history')}${navIcon('arrow')}</button>`}
+    ${staffNav()}</div>`;
+
 }
 function cEndWarning(sh){const c=calc(sh),now=Date.now();if(!c.cur)return '';if(now>=c.cur.E)return tr('انتهى الوقت المقرر، لا تنس تسجيل الخروج','Fin prévue dépassée : pensez à pointer la sortie','Scheduled end passed — remember to clock out');if(c.cur.E-now<=15*60000)return tr('باقي أقل من 15 دقيقة على نهاية الدوام','Fin du service dans moins de 15 minutes','Shift ends in less than 15 minutes');return ''}
 function punch(){
@@ -422,7 +429,7 @@ function setView(){
 /* ---------- render & events ---------- */
 function render(){
   admin=MODE==='admin';
-  $('#mode').textContent=T.app+(admin?T.adm:'');document.title=admin?T.admApp:T.app;
+  $('#mode').textContent=tr('دوام','Dawam','Dawam')+(admin?T.adm:'');document.title=admin?T.admApp:T.app;
   $('#chip').textContent=T.here(staff.filter(s=>openOf(s.id)).length);
   const v=$('#view');
   if(!access||!filesReady){v.innerHTML=loginView();return}
@@ -437,6 +444,7 @@ $('#view').addEventListener('click',e=>{
   if(t.id==='punch')punch();
   if(t.id==='alock')signOutAccount()
   if(d.at){aTab=d.at;render()}
+  if(d.stab&&['pointage','history','account'].includes(d.stab)){staffTab=d.stab;render()}
   if(t.id==='addS')editStaff(null);
   if(d.se)editStaff(st(d.se));
   if(d.sd){const s=st(d.sd);confirmBox(T.delStaff(s.name),()=>remove('staff',s.id))}
@@ -484,7 +492,7 @@ render();
     try{localStorage.removeItem('dawam-adm')}catch(e){}
     auth.onAuthStateChanged(async u=>{
       const g=++generation;if(stopping){stopping();stopping=null}
-      access=null;filesReady=false;ready=false;staff=[];shifts=[];auditRows=[];settings={};me=null;adminOk=false;store=null;authReady=true;authMessage='';
+      access=null;filesReady=false;ready=false;staff=[];shifts=[];auditRows=[];settings={};me=null;staffTab='pointage';adminOk=false;store=null;authReady=true;authMessage='';
       if(modOn())close();else render();
       if(!u||u.isAnonymous)return;
       try{

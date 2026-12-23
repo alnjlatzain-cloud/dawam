@@ -21,7 +21,7 @@ function create(mode,role){
 (async()=>{
  for(const [mode,role] of [['staff',{role:'staff',staffId:'own'}],['admin',{role:'staff',staffId:'own'}],['admin',{role:'admin',staffId:'own'}],['staff',undefined]]){
  const q=create(mode,role);await wait();await wait();const out=q.el('#view').innerHTML;
- if(mode==='staff'&&role){assert(out.includes('Employee Test'));assert(out.includes('unusually long shift'));assert(!out.includes('Other Test'));assert(q.queries.some(x=>x[0]==='dawam_shifts'&&x[3]==='own'));await q.auth.signOut();assert(q.el('#view').innerHTML.includes('loginForm'));assert(!q.el('#view').innerHTML.includes('Employee Test'))}
+ if(mode==='staff'&&role){assert(out.includes('Employee Test'));assert(out.includes('unusually long shift'));assert(out.includes('id="elapsed"'));assert(out.includes('id="punch"'));assert(out.includes('data-stab="history"'));assert(!out.includes('Other Test'));q.events['#view:click']({target:{closest:()=>({dataset:{stab:'history'}})}});assert(q.el('#view').innerHTML.includes('Current month history'));q.events['#view:click']({target:{closest:()=>({dataset:{stab:'account'}})}});assert(q.el('#view').innerHTML.includes('Sign out of account'));assert(q.queries.some(x=>x[0]==='dawam_shifts'&&x[3]==='own'));await q.auth.signOut();assert(q.el('#view').innerHTML.includes('loginForm'));assert(!q.el('#view').innerHTML.includes('Employee Test'))}
  else if(mode==='admin'&&role.role==='admin'){assert(out.includes('Other Test'));assert(out.includes('role="tab"'))}
  else{assert(out.includes('Account not assigned'));assert.equal(q.queries.length,0)}
  console.log('PASS',mode,role?.role||'unassigned');
