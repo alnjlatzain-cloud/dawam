@@ -32,10 +32,16 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script>window.APP_MODE='admin';window.SW_PATH='../sw.js';window.SW_SCOPE='../';</script>
+<script id="startup-sdk-watchdog">
+/* This watchdog loads before remote SDKs; no account or app storage is changed. */
+(function(){var t=setTimeout(function(){if(window.__startupAppRunning)return;var locale=(document.documentElement.lang||navigator.language||'en').slice(0,2);var labels={ar:['الاتصال متأخر. تحقق من الإنترنت أو حاول مجدداً.','إعادة المحاولة'],fr:['Connexion lente. Vérifiez Internet ou réessayez.','Réessayer'],en:['Connection is taking too long. Check your internet or retry.','Retry'],hi:['कनेक्शन में समय लग रहा है। इंटरनेट जाँचें या फिर कोशिश करें।','फिर कोशिश करें']};var l=labels[locale]||labels.en;var box=document.createElement('section'),message=document.createElement('p'),retry=document.createElement('button');box.id='startup-sdk-retry';box.style.cssText='max-width:480px;margin:12px auto;padding:16px;border:1px solid #91b8b6;border-radius:12px;background:white;color:#163f40;text-align:center';message.textContent=l[0];retry.textContent=l[1];retry.type='button';retry.style.cssText='min-height:44px;background:#075e61;color:white;border:0;border-radius:12px;padding:8px 18px;font:inherit';retry.onclick=function(){location.reload()};box.append(message,retry);document.body.prepend(box)},12000);window.__markStartupRunning=function(){clearTimeout(t);window.__startupAppRunning=true;var box=document.getElementById('startup-sdk-retry');if(box)box.remove()}})();
+</script>
 <script src="../config.js?v=20261223-design"></script>
+
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="../app.js?v=20261223-voice-ledger-hi"></script>
+<script src="../incident-reporter.js?v=1"></script>
+<script src="../app.js?v=20261223-startup-retry-v1"></script>
 </body>
 </html>

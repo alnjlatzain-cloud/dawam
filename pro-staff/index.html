@@ -173,10 +173,15 @@ form.edit{border-color:var(--acc)}
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 </div>
 
+<script id="startup-sdk-watchdog">
+/* This watchdog loads before remote SDKs; no account or app storage is changed. */
+(function(){var t=setTimeout(function(){if(window.__startupAppRunning)return;var locale=(document.documentElement.lang||navigator.language||'en').slice(0,2);var labels={ar:['الاتصال متأخر. تحقق من الإنترنت أو حاول مجدداً.','إعادة المحاولة'],fr:['Connexion lente. Vérifiez Internet ou réessayez.','Réessayer'],en:['Connection is taking too long. Check your internet or retry.','Retry'],hi:['कनेक्शन में समय लग रहा है। इंटरनेट जाँचें या फिर कोशिश करें।','फिर कोशिश करें']};var l=labels[locale]||labels.en;var box=document.createElement('section'),message=document.createElement('p'),retry=document.createElement('button');box.id='startup-sdk-retry';box.style.cssText='max-width:480px;margin:12px auto;padding:16px;border:1px solid #91b8b6;border-radius:12px;background:white;color:#163f40;text-align:center';message.textContent=l[0];retry.textContent=l[1];retry.type='button';retry.style.cssText='min-height:44px;background:#075e61;color:white;border:0;border-radius:12px;padding:8px 18px;font:inherit';retry.onclick=function(){location.reload()};box.append(message,retry);document.body.prepend(box)},12000);window.__markStartupRunning=function(){clearTimeout(t);window.__startupAppRunning=true;var box=document.getElementById('startup-sdk-retry');if(box)box.remove()}})();
+</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="../orders-config.js?v=5"></script>
+<script src="../incident-reporter.js?v=1"></script>
 <script src="../stock-events.js?v=1"></script>
 <script type="module" src="../orders-ai.js?v=5"></script>
 <script>
@@ -231,6 +236,10 @@ const un=it=>UNITS[it.unit]?UNITS[it.unit][lang]:(it.unit||'');
 const needsTr=it=>!it.names||Object.keys(LANGS).some(l=>!it.names[l]);
 function applyLang(){const w=$('wrap');w.dir=lang==='ar'?'rtl':'ltr';w.lang=lang;document.documentElement.lang=lang;document.documentElement.dir=w.dir}
 
+// Startup timeouts do not cancel Firebase Auth, sign out, clear caches, or write data.
+function startupWithin(promise,ms=10000){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('startup-timeout')),ms)})]).finally(()=>clearTimeout(timer))}
+function waitFirstAuth(auth,ms=10000){let unsub=null;const result=new Promise((resolve,reject)=>{unsub=auth.onAuthStateChanged(resolve,reject)});return startupWithin(result,ms).finally(()=>{if(unsub)unsub()})}
+
 let st={stage:'loading',auth:{mode:'login',email:'',err:''},view:'orders',psec:null,sumOpen:false,role:null,sec:ls.get('inv-sec','kitchen'),freq:'daily',tab:'alerts',entry:'',err:'',setup:{a:'',s:''},busy:false,lastUnit:'kg'};
 let rid=null,rest=null,members={};const R=()=>db.collection('restaurants').doc(rid);
 const ledgerCtx=()=>({db,rid,uid:me,members,rest});
@@ -270,7 +279,7 @@ function toast(t){const el=$('toast');el.textContent=t;el.hidden=false;clearTime
 
 const L={load(){const d=ls.get('inv-local2',{});cat=d.cat||[];stock=d.stock||{};codes=d.codes||null},save(){ls.set('inv-local2',{cat,stock,codes})}};
 async function write(colName,id,body){
-  if(db){try{await R().collection(colName).doc(id).set(body);return true}catch(e){toast(e&&e.code==='invalid_argument'?T('noPerm'):T('notSaved'));return false}}
+  if(db){try{await R().collection(colName).doc(id).set(body);return true}catch(e){window.ProjectSupport?.auto('write_failed',e);toast(e&&e.code==='invalid_argument'?T('noPerm'):T('notSaved'));return false}}
   if(colName==='catalog'){const i=cat.findIndex(x=>x.id===id);if(i<0)cat.push({id,...body});else cat[i]={id,...body}}else if(colName==='stock')stock[id]=body;else codes=body;L.save();render();return true;
 }
 async function delStock(id){if(db){try{await R().collection('stock').doc(id).delete()}catch(e){toast(T('notSaved'))}}else{delete stock[id];L.save();render()}}
@@ -321,10 +330,11 @@ const newReqs=()=>cat.filter(i=>Q(i.id)>0&&S(i.id).status!=='ordered');
 
 function langSel(){return `<select id="langSel" aria-label="${T('language')}">${[['auto',lang==='hi'?'स्वचालित':'Auto'],...Object.entries(greetingEligible?UI_LANGS:LANGS)].map(([k,v])=>`<option value="${k}"${(langPref||'auto')===k?' selected':''}>${v}</option>`).join('')}</select>`}
 function render(){
+  window.ProjectSupport?.refresh();
   const a=document.activeElement,keep=a&&a.matches&&a.matches('input[data-q]')?a.closest('[data-id]')?.dataset.id:null;
   applyLang();
   document.body.classList.toggle('bar',st.sec==='bar');
-  if(!ready){app.innerHTML=`<div class="lock"><h1>${T(APP_ROLE==='admin'?'appA':'appS')}</h1><p>${T('connecting')}</p></div>`;return}
+  if(!ready){app.innerHTML=stageHTML();return}
   if(st.stage){app.innerHTML=stageHTML();return}
   if(!st.role){app.innerHTML=stageHTML();return}
   app.innerHTML=greetingHTML()+(st.role==='admin'?adminHTML():staffHTML())+(st.sumOpen?summaryHTML():'');
@@ -510,9 +520,9 @@ function setSand(k,field,val){const d={...(sands[k]||{left:0,need:0})};d[field]=
   clearTimeout(sandPend[k]);sandPend[k]=setTimeout(()=>{if(db)R().collection('sandwich').doc(k).set({left:sands[k].left||0,need:sands[k].need||0,by:me||'',at:Date.now()}).catch(()=>toast(T('notSaved')))},700)}
 function genCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';const r=new Uint32Array(6);crypto.getRandomValues(r);for(const x of r)c+=A[x%A.length];return c}
 let stockSubscriptions=[];
-function listen(ref,cb){const un=ref.onSnapshot(cb,e=>{if(e?.code!=='permission-denied'){toast(T('lost'));return}
+function listen(ref,cb){const un=ref.onSnapshot(cb,e=>{window.ProjectSupport?.auto('sync_failed',e);if(e?.code!=='permission-denied'){toast(T('lost'));return}
   stockSubscriptions.splice(0).forEach(stop=>stop());for(const id in pend)clearTimeout(pend[id]);pendingQty.clear();
-  cat=[];stock={};preps=[];reports=[];members={};rest=null;sands={};rid=null;st.role=null;st.stage='join';ls.set('pro-rid',null);toast(T('noPerm'));render()});stockSubscriptions.push(un)}
+  cat=[];stock={};preps=[];reports=[];members={};rest=null;sands={};rid=null;st.role=null;st.stage='personal';toast(T('noPerm'));render()});stockSubscriptions.push(un)}
 function startListeners(){
   stockSubscriptions.splice(0).forEach(stop=>stop());
   listen(R(),d=>{rest=d.exists?{id:d.id,...d.data()}:null;render()});
@@ -529,30 +539,36 @@ function startListeners(){
   });
 }
 const stageWrap=(title,inner)=>`<div class="lock"><h1>${esc(title)}</h1>${inner}<p style="margin-top:20px">${langSel()}</p></div>`;
+function retryLabel(){return lang==='hi'?'फिर कोशिश करें':stockMsg('إعادة المحاولة','Réessayer','Retry')}
+function startupProblem(){return lang==='hi'?'कनेक्शन की पुष्टि नहीं हुई। इंटरनेट जाँचें और फिर कोशिश करें।':stockMsg('تعذر تأكيد الاتصال. تحقق من الإنترنت وأعد المحاولة.','Connexion non confirmée. Vérifiez Internet puis réessayez.','Connection unconfirmed. Check your internet and retry.')}
 function stageHTML(){
-  if(st.stage==='personal')return stageWrap(T('appS'),`<p>${stockMsg('ادخل بحساب الموظف الشخصي','Connectez votre compte personnel','Sign in to your individual account')}</p><form id="personalForm" class="codes"><label>${T('email')}<input id="personalEmail" type="email" autocomplete="username" required></label><label>${T('password')}<input id="personalPassword" type="password" autocomplete="current-password" required></label><p class="err">${esc(st.auth.err)}</p><button class="btn" type="submit">${T('login')}</button><button type="button" class="btn g" data-act="legacyJoin">${T('joinT')}</button></form>`);
+  if(st.stage==='retry')return stageWrap(T('appS'),`<p role="status">${startupProblem()}</p><button class="btn" type="button" data-act="startupRetry">${retryLabel()}</button>`);
+  if(st.stage==='personal')return stageWrap(T('appS'),`<p>${stockMsg('ادخل بحساب الموظف الشخصي','Connectez votre compte personnel','Sign in to your individual account')}</p><form id="personalForm" class="codes"><label>${T('email')}<input id="personalEmail" type="email" autocomplete="username" required></label><label>${T('password')}<input id="personalPassword" type="password" autocomplete="current-password" required></label><p class="err">${esc(st.auth.err)}</p><button class="btn" type="submit">${T('login')}</button><button type="button" class="btn g" data-act="legacyJoin">${lang==='hi'?'पुराना रेस्तरां कोड':stockMsg('دخول قديم برمز المطعم','Ancien accès par code restaurant','Legacy restaurant-code access')}</button></form>${window.firebase?.auth()?.currentUser&&!window.firebase.auth().currentUser.isAnonymous?`<button class="btn g" data-act="legacySignOut">${T('logout')}</button>`:''}`);
   if(st.stage==='join')return stageWrap(T('appS'),`<p style="font-weight:700;color:var(--acc);margin:-6px 0 4px">${T('joinT')}</p>`+`<p>${T('joinNote')}</p><form id="joinForm" class="codes" autocomplete="off">
     <label>${T('joinCode')}<input id="jn-code" dir="ltr" required maxlength="8" value="${esc(st.jcode||'')}" style="text-transform:uppercase;letter-spacing:.15em;font-size:22px;text-align:center"></label>
     <label>${T('yourName')}<input id="jn-name" required maxlength="30" value="${esc(st.jname||ls.get('pro-name','')||'')}"></label>
     <div class="err">${esc(st.auth.err)}</div><button class="btn" type="submit">${T('joinB')}</button></form><button class="btn g" data-act="personalJoin">${stockMsg('دخول بحساب شخصي','Compte personnel','Personal account')}</button>`);
-  return stageWrap(T('appS'),`<p>${T('connecting')}</p>`);
+  return stageWrap(T('appS'),`<p role="status">${T('connecting')}</p><button class="btn g" type="button" data-act="startupRetry">${retryLabel()}</button>`);
 }
 function openRestaurant(id){rid=id;ls.set('pro-rid',id);st.stage=null;st.role='staff';if(new URLSearchParams(location.search).get('tab')==='prep')st.view='prep';startListeners();render();if(MES_PUSH_VAPID_KEY&&'Notification' in window&&Notification.permission==='granted')registerPush().catch(()=>{})}
 async function resolvePersonal(u){
-  const list=await db.collection('mesAccess').doc(u.uid).collection('restaurants').get({source:'server'});
+  const list=await startupWithin(db.collection('mesAccess').doc(u.uid).collection('restaurants').get({source:'server'}));
   const docs=list.docs.filter(d=>d.data().enabled===true&&['manager','staff'].includes(d.data().role));
   const saved=ls.get('pro-rid',null);let entry=docs.find(d=>d.id===saved)||docs[0];
-  if(entry){const role=entry.data();const profile=await linkedLanguageProfile(u.uid);if(firebase.auth().currentUser?.uid!==u.uid)return false;setLanguageIdentity(u.uid,profile||role);if(role.section==='kitchen'||role.section==='bar')st.sec=role.section;openRestaurant(entry.id);return true}
+  if(entry){const role=entry.data();const profile=await startupWithin(linkedLanguageProfile(u.uid),3000).catch(()=>null);if(firebase.auth().currentUser?.uid!==u.uid)return false;setLanguageIdentity(u.uid,profile||role);if(role.section==='kitchen'||role.section==='bar')st.sec=role.section;openRestaurant(entry.id);return true}
   // Existing owner can use staff mode without creating a second anonymous account.
-  const owner=await db.collection('restaurants').where('ownerUid','==',u.uid).get({source:'server'});const d=owner.docs.find(x=>x.id===saved)||owner.docs[0];if(d){const profile=await linkedLanguageProfile(u.uid);if(firebase.auth().currentUser?.uid!==u.uid)return false;setLanguageIdentity(u.uid,profile);openRestaurant(d.id);return true}return false
+  const owner=await startupWithin(db.collection('restaurants').where('ownerUid','==',u.uid).get({source:'server'}));const d=owner.docs.find(x=>x.id===saved)||owner.docs[0];if(d){const profile=await startupWithin(linkedLanguageProfile(u.uid),3000).catch(()=>null);if(firebase.auth().currentUser?.uid!==u.uid)return false;setLanguageIdentity(u.uid,profile);openRestaurant(d.id);return true}return false
 }
 async function joinRestaurant(code,name){
-  const j=await db.collection('joinCodes').doc(code).get();if(!j.exists)throw {code:'bad'};
-  const r=j.data().rid;rid=r;await R().collection('members').doc(me).set({name,role:'staff',code,at:Date.now()});ls.set('pro-name',name);openRestaurant(r)}
+  // The legacy visitor account is created only after the user deliberately submits a code.
+  const a=firebase.auth(),existing=a.currentUser;if(existing&&!existing.isAnonymous)throw Error('personal-account');
+  const user=existing||(await startupWithin(a.signInAnonymously())).user;me=user.uid;
+  const j=await startupWithin(db.collection('joinCodes').doc(code).get({source:'server'}));if(!j.exists)throw {code:'bad'};
+  const r=j.data().rid;await startupWithin(db.collection('restaurants').doc(r).collection('members').doc(me).set({name,role:'staff',code,at:Date.now()}));ls.set('pro-name',name);openRestaurant(r)}
 function staffReportHTML(){const mine=reports.filter(x=>x.by===me).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,10);
-  return `<form id="rpForm" class="codes" autocomplete="off" style="text-align:start"><label>${T('rpType')}<select id="rp-type"><option value="missing">${T('rpTypeMissing')}</option><option value="bug">${T('rpTypeBug')}</option><option value="other">${T('rpTypeOther')}</option></select></label>
+  return `<form id="rpForm" class="codes" autocomplete="off" style="text-align:start"><label>${T('rpType')}<select id="rp-type"><option value="missing">${T('rpTypeMissing')}</option><option value="other">${T('rpTypeOther')}</option></select></label>
   <label>${T('rpText')}<textarea id="rp-text" rows="3" required maxlength="1000" placeholder="${T('rpPhMissing')}" style="font:inherit;font-size:16px;width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);color:var(--ink)"></textarea></label>
-  <button class="btn" type="submit">${T('rpSend')}</button></form>
+  <button class="btn" type="submit">${T('rpSend')}</button></form><button class="btn g" type="button" data-act="technicalBug">🛟 ${lang==='hi'?'तकनीकी समस्या · केवल ज़ैन सहायता':stockMsg('مشكلة في التطبيق · دعم زين فقط','Problème technique · support Zain uniquement','Technical bug · Zain support only')}</button>
   ${mine.length?`<h2 style="font-size:19px;margin:20px 0 6px">${T('rpMine')}</h2>`+mine.map(x=>`<div class="sand"><b>${esc(x.text)}</b><div class="meta">${ago(x.at)} · ${x.status==='closed'?T('rpDone'):x.status==='escalated'?T('rpEsc'):T('rpOpen')}</div></div>`).join(''):''}`}
 async function tryCode(){
   const h=await hash(st.entry);st.entry='';
@@ -568,8 +584,11 @@ app.addEventListener('click',async e=>{
     render();
     if(k!=='go'&&k!=='del'&&st.entry.length>=4){const h=await hash(st.entry);if(h===(APP_ROLE==='admin'?codes.admin:codes.staff))tryCode()}return}
   if(b.dataset.sd){const [f,dl]=b.dataset.sd.split(':');const k=b.closest('[data-sk]').dataset.sk;const cur=(sands[k]&&sands[k][f])||0;setSand(k,f,cur+(+dl));return}
+  if(b.dataset.act==='startupRetry'){location.reload();return}
+  if(b.dataset.act==='technicalBug'){if(!window.ProjectSupport?.open('app_error'))toast(T('notSaved'));return}
   if(b.dataset.act==='personalJoin'){st.stage='personal';st.auth.err='';render();return}
-  if(b.dataset.act==='legacyJoin'){st.stage='join';st.auth.err='';render();return}
+  if(b.dataset.act==='legacySignOut'){if(window.confirm(lang==='hi'?'खाते से बाहर निकलें?':stockMsg('تسجيل الخروج من الحساب؟','Se déconnecter du compte ?','Sign out of the account?'))){try{await startupWithin(firebase.auth().signOut());location.reload()}catch(_){st.stage='retry';render()}}return}
+  if(b.dataset.act==='legacyJoin'){if(firebase.auth().currentUser&&!firebase.auth().currentUser.isAnonymous){toast(lang==='hi'?'व्यक्तिगत खाते में प्रवेश है। पहले बाहर निकलें।':stockMsg('أنت في حساب شخصي. استخدمه أو سجّل الخروج أولاً.','Compte personnel actif. Utilisez-le ou déconnectez-vous d’abord.','Personal account active. Use it or sign out first.'));return}st.stage='join';st.auth.err='';render();return}
   if(b.dataset.act==='sumClose'){st.sumOpen=false;render();return}
   if(b.dataset.act==='sumOpen'){st.sumOpen=true;render();return}
   if(b.dataset.act==='notif'){enableNotif();return}
@@ -615,10 +634,10 @@ app.addEventListener('submit',async e=>{
   if(f.id==='voiceOrderForm'){voiceState.text=$('voiceOrderText').value.trim();voiceReview();return}
   if(f.id==='personalForm'){
     const em=$('personalEmail').value.trim(),pw=$('personalPassword').value,btn=f.querySelector('button[type=submit]');btn.disabled=true;
-    try{const cred=await firebase.auth().signInWithEmailAndPassword(em,pw);me=cred.user.uid;if(!await resolvePersonal(cred.user))throw Error('not assigned')}
-    catch(e){st.stage='personal';st.auth.err=stockMsg('الحساب غير مفعل أو البيانات غير صحيحة','Compte non activé ou identifiants incorrects','Account not assigned or incorrect credentials');render()}finally{btn.disabled=false}return
+    try{const cred=await startupWithin(firebase.auth().signInWithEmailAndPassword(em,pw));me=cred.user.uid;if(!await resolvePersonal(cred.user))throw Error('not assigned')}
+    catch(e){st.stage=e.message==='startup-timeout'||e.code==='unavailable'?'retry':'personal';st.auth.err=stockMsg('الحساب غير مفعل أو البيانات غير صحيحة','Compte non activé ou identifiants incorrects','Account not assigned or incorrect credentials');render()}finally{btn.disabled=false}return
   }
-  if(f.id==='rpForm'){const v=$('rp-text').value.trim();if(!v||!db)return;R().collection('reports').add({type:$('rp-type').value,text:v.slice(0,1000),by:me,name:((members[me]&&members[me].name)||'').slice(0,30),status:'open',at:Date.now()}).then(()=>{toast(T('rpSent'));f.reset()}).catch(()=>toast(T('notSaved')));return}
+  if(f.id==='rpForm'){const type=$('rp-type').value;if(type==='bug'){if(!window.ProjectSupport?.open('app_error'))toast(T('notSaved'));return}if(!['missing','other'].includes(type))return;const v=$('rp-text').value.trim();if(!v||!db)return;R().collection('reports').add({type,text:v.slice(0,1000),by:me,name:((members[me]&&members[me].name)||'').slice(0,30),status:'open',at:Date.now()}).then(()=>{toast(T('rpSent'));f.reset()}).catch(()=>toast(T('notSaved')));return}
   if(f.id==='joinForm'){const code=$('jn-code').value.trim().toUpperCase(),name=$('jn-name').value.trim();if(!code||!name)return;st.jcode=code;st.jname=name;st.auth.err='';
     joinRestaurant(code,name).catch(e=>{st.auth.err=(e&&e.code==='bad')?T('badCode'):T('authErr')+((e&&(e.code||e.message))||'');render()});return}
   if(f.id==='prepForm'){const v=$('p-text').value.trim();if(!v||!db)return;const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
@@ -649,20 +668,22 @@ window.addEventListener('languagechange',()=>{devLang=(navigator.languages||[nav
 setInterval(()=>{if(st.role==='admin'&&st.tab==='alerts')render()},60000);
 render();
 
-canEdit=true;render();
+canEdit=true;render();window.__markStartupRunning?.();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+setTimeout(()=>{if(st.stage==='loading'){ready=true;st.stage='retry';render()}},12000);
 (async()=>{
-  if(!window.FIREBASE_CONFIG||!window.firebase){app.innerHTML=`<div class="lock"><h1>${T('appS')}</h1><p>${T('noFb')}</p></div>`;return}
-  try{firebase.initializeApp(window.FIREBASE_CONFIG);db=firebase.firestore();ready=true;codes={};
-    const auth=firebase.auth();const first=await new Promise(resolve=>{let un=auth.onAuthStateChanged(u=>{queueMicrotask(()=>un());resolve(u)})});
-    if(first&&!first.isAnonymous){me=first.uid;try{if(await resolvePersonal(first))return}catch(e){}st.stage='personal';render();return}
-    const user=first|| (await auth.signInAnonymously()).user;me=user.uid;
-    try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
-    const saved=ls.get('pro-rid',null);
-    if(saved){rid=saved;try{const member=await R().collection('members').doc(me).get({source:'server'});if(member.exists){openRestaurant(saved);return}}catch(e){}}
-  }catch(e){ready=true;st.stage='personal';st.auth.err=T('offline');render();return}
-
-  rid=null;st.stage='join';render();
+  if(!window.FIREBASE_CONFIG||!window.firebase){ready=true;st.stage='retry';render();return}
+  try{
+    firebase.initializeApp(window.FIREBASE_CONFIG);db=firebase.firestore();ready=true;codes={};window.ProjectSupport?.configure(()=>rid&&st.role==='staff'&&!st.stage&&firebase.auth().currentUser?{db,scope:rid,app:'stock_staff'}:null);
+    const auth=firebase.auth();const first=await waitFirstAuth(auth);
+    if(first&&!first.isAnonymous){me=first.uid;if(await resolvePersonal(first))return;st.stage='personal';render();return}
+    if(first?.isAnonymous){
+      me=first.uid;const saved=ls.get('pro-rid',null);
+      if(saved){const member=await startupWithin(db.collection('restaurants').doc(saved).collection('members').doc(me).get({source:'server'}));if(member.exists&&auth.currentUser?.uid===me){openRestaurant(saved);return}}
+    }
+    // Fresh users and remembered sessions without a verified membership see personal login, not a join code.
+    rid=null;st.stage='personal';render();
+  }catch(e){ready=true;st.stage='retry';render();return}
 })();
 }
 </script>

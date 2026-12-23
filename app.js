@@ -264,15 +264,21 @@ let admin=false,adminOk=false,aTab=location.href.includes('?tab=staff')?'staff':
 let me=null,idle=null,staffTab='pointage';
 let auditRows=[];
 let inviteDB=null;
+// Startup timeouts do not cancel Firebase Auth, sign out, clear caches, or write data.
+function startupWithin(promise,ms=10000){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('startup-timeout')),ms)})]).finally(()=>clearTimeout(timer))}
+function waitFirstAuth(auth,ms=10000){let unsub=null;const result=new Promise((resolve,reject)=>{unsub=auth.onAuthStateChanged(resolve,reject)});return startupWithin(result,ms).finally(()=>{if(unsub)unsub()})}
+
+let startupWaiting=false,startupRetry=false;
 let auth=null, access=null, authReady=false, authBusy=false, authMessage='', stopping=null, generation=0, writes=0, filesReady=false;
 const tr=(ar,fr,en)=>lang==='ar'?ar:lang==='fr'?fr:lang==='hi'?hiInline(en):en;
 const isAdmin=()=>access?.role==='admin';
 const myStaff=()=>access?.staffId||'';
 const ownWarning=()=>tr('راجع وقت الدوام الطويل مع الإدارة','Vérifiez ce service inhabituellement long avec la direction','Review this unusually long shift with management');
 function longShift(sh){return (sh.out||Date.now())-sh.in>12*3600000}
+function startupRetryHTML(){return '<button type="button" class="pri" id="startupRetry">'+(lang==='hi'?'फिर कोशिश करें':tr('إعادة المحاولة','Réessayer','Retry'))+'</button>'}
+function startupOfflineText(){return lang==='hi'?'कनेक्शन की पुष्टि नहीं हुई। इंटरनेट जाँचें और फिर कोशिश करें।':tr('تعذر تأكيد الاتصال. تحقق من الإنترنت وأعد المحاولة.','Connexion non confirmée. Vérifiez Internet puis réessayez.','Connection unconfirmed. Check your internet and retry.')}
 function loginView(){
-  if(!authReady)return '<div class="empty">'+T.loading+'</div>';
-  if(access&&!filesReady)return '<div class="empty">'+(authMessage||T.loading)+'</div><button id="leaveAccount">'+tr('تسجيل الخروج','Déconnexion','Sign out')+'</button>';
+  if(!authReady||startupWaiting||startupRetry||access&&!filesReady)return '<div class="empty" role="status">'+esc(authMessage||T.loading)+'</div>'+startupRetryHTML()+(auth?.currentUser?'<button id="leaveAccount">'+tr('تسجيل الخروج','Déconnexion','Sign out')+'</button>':'');
   return `<div class="lock"><h2>${tr('دخول آمن','Connexion sécurisée','Secure sign-in')}</h2><p class="muted">${tr('استخدم حسابك الشخصي المخصص من الإدارة','Utilisez votre compte personnel attribué par la direction','Use your individual account assigned by management')}</p><form class="form" id="loginForm"><label>${lang==='hi'?'ईमेल':'Email'}<input type="email" name="email" autocomplete="username" required></label><label>${tr('كلمة المرور','Mot de passe','Password')}<input type="password" name="password" autocomplete="current-password" required></label><button class="pri" ${authBusy?'disabled':''}>${tr('دخول','Connexion','Sign in')}</button></form><p role="status" class="lt">${esc(authMessage)}</p>${auth?.currentUser?'<button id="leaveAccount">'+tr('تسجيل الخروج','Déconnexion','Sign out')+'</button>':''}</div>`;
 }
 async function changeOwnPassword(user,current,next,confirm){
@@ -356,7 +362,7 @@ function dbStore(db, role, staffId, actor, identityGeneration){
   let a=[],b=[],c={},cb;const seen=new Set(),subs=[];
   const valid=()=>generation===identityGeneration;
   const fire=k=>{if(!valid())return;seen.add(k);if(seen.size===3){filesReady=true;authMessage='';note('');cb(a,b,c)}};
-  const err=()=>{if(!valid())return;filesReady=false;staff=[];shifts=[];settings={};authMessage=tr('تعذر فتح البيانات. تحقق من الصلاحيات والاتصال.','Accès aux données impossible. Vérifiez les droits et la connexion.','Could not load data. Check access and connection.');render()};
+  const err=e=>{if(!valid())return;window.ProjectSupport?.auto('sync_failed',e);filesReady=false;staff=[];shifts=[];settings={};authMessage=tr('تعذر فتح البيانات. تحقق من الصلاحيات والاتصال.','Accès aux données impossible. Vérifiez les droits et la connexion.','Could not load data. Check access and connection.');render()};
   const adminMode=role==='admin'&&MODE==='admin';
   return{
     start(f){cb=f;
@@ -388,7 +394,7 @@ function dbStore(db, role, staffId, actor, identityGeneration){
     }
   };
 }
-async function save(c,id,o){try{const {id:_,...rest}=o;await store.put(c,id,rest);return true}catch(e){toast(e&&(e.code==='permission-denied'||e.code==='invalid_argument')?T.ePerm:T.eSave);return false}}
+async function save(c,id,o){try{const {id:_,...rest}=o;await store.put(c,id,rest);return true}catch(e){window.ProjectSupport?.auto('write_failed',e);toast(e&&(e.code==='permission-denied'||e.code==='invalid_argument')?T.ePerm:T.eSave);return false}}
 async function remove(c,id){try{await store.del(c,id);return true}catch(e){toast(T.eDel);return false}}
 
 /* ---------- modals ---------- */
@@ -679,6 +685,7 @@ function setView(){
 
 /* ---------- render & events ---------- */
 function render(){
+  window.ProjectSupport?.refresh();
   admin=MODE==='admin';
   $('#mode').textContent=tr('دوام','Dawam','Dawam')+(admin?T.adm:'');document.title=admin?T.admApp:T.app;
   $('#chip').textContent=T.here(staff.filter(s=>openOf(s.id)||(scheduledOnly(s)&&automaticState(s).active)).length);
@@ -691,6 +698,7 @@ $('#lang').onchange=e=>{saveLanguageChoice(e.target.value);tick();note(noteKey);
 window.addEventListener('languagechange',()=>{if(langPref==='auto'){setLang();tick();note(noteKey);render()}});
 $('#view').addEventListener('click',e=>{
   const t=e.target.closest('button,img');if(!t)return;const d=t.dataset;
+  if(t.id==='startupRetry'){location.reload();return}
   if(t.id==='dismissHindiGreeting'){dismissGreeting();render();return}
   if(t.id==='out'||t.id==='leaveAccount')signOutAccount()
   if(t.id==='changePassword')passwordDialog();
@@ -725,8 +733,8 @@ $('#view').addEventListener('submit',async e=>{
   if(e.target.id==='loginForm'){
     if(authBusy||!auth)return;
     const fd=new FormData(e.target);authBusy=true;authMessage='';render();
-    try{await auth.signInWithEmailAndPassword(String(fd.get('email')).trim(),String(fd.get('password')))}
-    catch(e){authMessage=tr('تعذر تسجيل الدخول؛ تأكد من البريد وكلمة المرور','Connexion impossible : vérifiez vos identifiants','Sign-in failed: check your email and password')}
+    try{await startupWithin(auth.signInWithEmailAndPassword(String(fd.get('email')).trim(),String(fd.get('password'))))}
+    catch(e){if(e.message==='startup-timeout'||e.code==='unavailable'){startupRetry=true;authMessage=startupOfflineText()}else authMessage=tr('تعذر تسجيل الدخول؛ تأكد من البريد وكلمة المرور','Connexion impossible : vérifiez vos identifiants','Sign-in failed: check your email and password')}
     finally{authBusy=false;render()}return
   }
   if(e.target.id==='sf'&&isAdmin()&&MODE==='admin'){
@@ -735,32 +743,34 @@ $('#view').addEventListener('submit',async e=>{
 });
 
 /* ---------- start ---------- */
-render();
+render();window.__markStartupRunning?.();
+setTimeout(()=>{if(!authReady||startupWaiting&&!filesReady){startupRetry=true;authMessage=startupOfflineText();render()}},12000);
 (async()=>{
   if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register(window.SW_PATH||'sw.js',{scope:window.SW_SCOPE||'./'}).catch(()=>{});
   const cfg=window.FIREBASE_CONFIG;
   try{
     if(!cfg||!cfg.apiKey||!window.firebase)throw Error('Firebase unavailable');
     const attendanceApp=firebase.initializeApp(cfg,'dawam-attendance');const fs=attendanceApp.firestore();inviteDB=fs;
-    auth=attendanceApp.auth();await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    auth=attendanceApp.auth();window.ProjectSupport?.configure(()=>auth?.currentUser&&!auth.currentUser.isAnonymous&&access?{db:fs,app:MODE==='admin'?'dawam_admin':'dawam_staff',scope:'attendance',owner:MODE==='admin'&&access.role==='admin'&&auth.currentUser.uid===OWNER}:null);await startupWithin(auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL),5000).catch(()=>{});
     // Retain any legacy unsynced local data for a separately reviewed migration. Never erase it.
-    try{localStorage.removeItem('dawam-adm')}catch(e){}
+    // Do not remove any saved session or migration state during startup.
     auth.onAuthStateChanged(async u=>{
       const g=++generation;if(stopping){stopping();stopping=null}
-      setLanguageIdentity(null,null);access=null;filesReady=false;ready=false;staff=[];shifts=[];auditRows=[];settings={};me=null;staffTab='pointage';adminOk=false;store=null;authReady=true;authMessage='';
+      setLanguageIdentity(null,null);access=null;filesReady=false;ready=false;staff=[];shifts=[];auditRows=[];settings={};me=null;staffTab='pointage';adminOk=false;store=null;authReady=true;authMessage='';startupRetry=false;startupWaiting=Boolean(u&&!u.isAnonymous);
       if(modOn())close();else render();
       if(!u||u.isAnonymous)return;
       try{
         const ref=fs.collection(COL('access')).doc(u.uid);
-        const snap=await ref.get({source:'server'});if(g!==generation)return;
+        const snap=await startupWithin(ref.get({source:'server'}));if(g!==generation)return;
         const role=snap.data();
         if(!role||!['admin','staff'].includes(role.role)||(MODE==='admin'&&role.role!=='admin')||(MODE==='staff'&&(typeof role.staffId!=='string'||!role.staffId)))throw Error('not assigned');
         setLanguageIdentity(u.uid,role);access=role;me=MODE==='staff'?role.staffId:null;
         store=dbStore(fs,role.role,role.staffId,u.uid,g);
-        stopping=store.start((a,b,c)=>{staff=a;shifts=b;settings=c||{};const ownProfile=staff.find(x=>x.id===role.staffId);if(ownProfile)setLanguageIdentity(u.uid,ownProfile);ready=true;adminOk=MODE==='admin';if(!modOn())render()});
+        setTimeout(()=>{if(g===generation&&!filesReady){startupRetry=true;authMessage=startupOfflineText();render()}},10000);
+        stopping=store.start((a,b,c)=>{startupWaiting=false;startupRetry=false;staff=a;shifts=b;settings=c||{};const ownProfile=staff.find(x=>x.id===role.staffId);if(ownProfile)setLanguageIdentity(u.uid,ownProfile);ready=true;adminOk=MODE==='admin';if(!modOn())render()});
         syncUI();render()
-      }catch(e){if(g!==generation)return;authMessage=tr('الحساب غير مفعل لهذه الواجهة أو لا يوجد اتصال. راجع الإدارة.','Compte non autorisé pour cette interface ou hors ligne. Contactez la direction.','Account not assigned to this interface or offline. Contact management.');render()}
+      }catch(e){if(g!==generation)return;startupWaiting=false;startupRetry=e.message==='startup-timeout'||e.code==='unavailable';authMessage=startupRetry?startupOfflineText():tr('الحساب غير مفعل لهذه الواجهة أو لا يوجد اتصال. راجع الإدارة.','Compte non autorisé pour cette interface ou hors ligne. Contactez la direction.','Account not assigned to this interface or offline. Contact management.');render()}
     });
-  }catch(e){authReady=true;authMessage=T.fbErr;render()}
+  }catch(e){authReady=true;startupWaiting=false;startupRetry=true;authMessage=startupOfflineText();render()}
 })();
 }

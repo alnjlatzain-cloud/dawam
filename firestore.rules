@@ -61,6 +61,25 @@ service cloud.firestore {
           && d().keys().hasOnly(['name','role','at']) && d().role == 'staff' && str(d().name,30) && d().at is number;
         allow delete: if isOwner(rid);
       }
+      // Explicitly reviewed one-time legacy imports; audit marker private and immutable.
+      match /legacyImports/{id} {
+        function migrationOwner() {
+          return signedIn() && request.auth.token.firebase.sign_in_provider == 'password'
+            && uid() == 'xnl83YeP9HS5wmDvIJmbOfgjOr92'
+            && rid == 'Rx5XYBTcYcRVv6v5a1sE' && isOwner(rid);
+        }
+        allow read: if migrationOwner();
+        allow create: if migrationOwner()
+          && d().keys().hasAll(['kind','sourceId','target','source','prior','action','actorUid','migratedAt'])
+          && d().keys().hasOnly(['kind','sourceId','target','source','prior','action','actorUid','migratedAt'])
+          && d().kind in ['catalog','stock','prep','history','suppliers']
+          && d().action in ['create','match','link']
+          && str(d().sourceId,150) && str(d().target,150)
+          && id == d().kind + '__' + d().sourceId
+          && d().source is map && (d().prior == null || d().prior is map)
+          && d().actorUid == uid() && d().migratedAt == request.time;
+        allow update, delete: if false;
+      }
       match /catalog/{id} {
         allow read: if isMember(rid);
         allow create, update: if canManage(rid)
@@ -272,6 +291,42 @@ service cloud.firestore {
       allow create: if attendanceAdmin() && d().actor == uid() && d().at == request.time
         && d().action in ['create','edit','delete'];
       allow update, delete: if false;
+    }
+    // Project-wide technical diagnostics: fixed categories only; no employee data or raw errors.
+    function projectSupportOwner() {
+      return signedIn() && uid() == 'xnl83YeP9HS5wmDvIJmbOfgjOr92'
+        && request.auth.token.firebase.sign_in_provider == 'password' && attendanceAdmin();
+    }
+    function allowedIncidentScope(scope, app) {
+      return app == 'dawam_admin' && scope == 'attendance' && attendanceAdmin()
+        || app == 'dawam_staff' && scope == 'attendance' && attendanceAccount()
+        || app == 'stock_admin' && scope != 'attendance' && canManage(scope)
+        || app == 'stock_staff' && scope != 'attendance' && isMember(scope);
+    }
+    function validIncident(id) {
+      let x = d();
+      return x.keys().hasOnly(['scope','app','kind','code','bucket','status','createdAt'])
+        && x.keys().hasAll(['scope','app','kind','code','bucket','status','createdAt'])
+        && str(x.scope,128) && x.scope.matches('[A-Za-z0-9_-]{1,128}')
+        && x.app in ['dawam_admin','dawam_staff','stock_admin','stock_staff']
+        && ((x.kind == 'automatic' && x.code in ['runtime_error','unhandled_rejection','write_failed','sync_failed'])
+          || (x.kind == 'manual' && x.code in ['app_error','sync_problem','feature_problem','support_request']))
+        && x.bucket is int && x.bucket >= 0
+        && x.bucket * 3600000 <= request.time.toMillis() + 300000
+        && (x.bucket+1) * 3600000 > request.time.toMillis() - 300000
+        && x.status == 'open' && x.createdAt == request.time
+        && id == x.scope + '~' + x.app + '~' + x.kind + '~' + x.code + '~' + string(x.bucket)
+        && allowedIncidentScope(x.scope,x.app);
+    }
+    match /projectIncidents/{id} {
+      // Only project owner, never a delegated restaurant manager, can read or resolve.
+      allow read: if projectSupportOwner();
+      allow create: if signedIn() && validIncident(id);
+      // Immutable diagnostic body and hour/category de-duplication, no client counts.
+      allow update: if projectSupportOwner() && resource.data.status == 'open'
+        && d().diff(resource.data).affectedKeys().hasOnly(['status','resolvedAt'])
+        && d().status == 'resolved' && d().resolvedAt == request.time;
+      allow delete: if false;
     }
     match /{col}/{id} {
       allow read, write: if signedIn() && col in ['catalog', 'stock', 'prep', 'sandwich', 'history', 'config'] && (uid() == 'xnl83YeP9HS5wmDvIJmbOfgjOr92' || request.auth.token.firebase.sign_in_provider == 'anonymous');
