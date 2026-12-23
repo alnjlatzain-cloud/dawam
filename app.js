@@ -33,6 +33,59 @@ async function inviteEmployee(v,deps){
 }
 
 
+// Local, limited command parser: no employee record, email, UID or transcript is sent to AI.
+function voiceNormalize(value){return String(value||'').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)-(c<='٩'?0x660:0x6f0))).normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f]/gu,'').replace(/[أإآ]/g,'ا').toLowerCase().trim()}
+function arabicSpokenTimes(t){
+  const words={'واحدة':1,'واحد':1,'الواحدة':1,'اثنين':2,'اتنين':2,'تنتين':2,'ثنتين':2,'الثنتين':2,'التنتين':2,'ثلاثة':3,'تلاتة':3,'ثلاث':3,'اربعة':4,'خمسة':5,'ستة':6,'سبعة':7,'ثمانية':8,'تمانية':8,'تسعة':9,'عشرة':10,'العشرة':10,'احدعش':11,'احدعشر':11,'احدى عشر':11,'احدى عشرة':11,'اثناعش':12,'اثنا عشر':12};
+  const keys=Object.keys(words).sort((a,b)=>b.length-a.length).join('|');
+  return t.replace(new RegExp('(^|[\\sل])('+keys+'|(?:[1-9]|1[0-2]))(?:\\s*(ونص|ونصف))?\\s*(الصبح|صباحا|صباح|الظهر|بعد الظهر|المسا|المساء|مساء|مساءا|بالليل|الليل)(?=\\s|$|[,،])','gu'),(_,pre,value,half,period)=>{
+    const hour=words[value]||Number(value),pm=!['الصبح','صباحا','صباح'].includes(period),h=(hour%12)+(pm?12:0);return pre+String(h).padStart(2,'0')+':'+(half?'30':'00');
+  })
+}
+function voicePlan(text,people=[]){
+  const raw=String(text||'').trim(),t=arabicSpokenTimes(voiceNormalize(raw));
+  if(!t||raw.length>500)return {action:'unknown'};
+  const edit=/^(عدل|غير|تعديل|change|update|edit|modifier|modifie|changes?|बदलें|बदलो)/u.test(t)&&/(جدول|دوام|schedule|planning|horaire|समय|शेड्यूल)/u.test(t);
+  const add=(/^(ضيف|اضف|اضيف|اضافة|add|create|ajoute|ajouter|creer|जोड़ें|जोड़ो|नया)/u.test(t)||/^कर्मचारी.*जोड़ें/u.test(t))&&/(موظف|employee|staff|employe|सदस्य|कर्मचारी)/u.test(t);
+  if(!edit&&!add)return {action:'unknown'};
+  const matching=people.filter(p=>{const n=voiceNormalize(p.name);return n&&(' '+t+' ').includes(' '+n+' ')});
+  if(edit&&matching.length!==1)return {action:'select'};
+  if(add&&matching.length)return {action:'duplicate'};
+  let name='';
+  if(add){const m=raw.match(/(?:موظف(?: جديد)?|employee|staff(?: member)?|employé|employe|कर्मचारी)\s+(?:(?:اسمه|named|called|nommé|nomme)\s+)?([^,،;؛\n]+?)(?=\s+(?:بجدول|جدول|دوام|شيف|موظف|في|قسم|من|بار|مطبخ|with|on|as|in|from|head|sous|bar|kitchen|chef|au|en|de|du|avec|सोमवार|मंगलवार|में|से|शेफ|बार|रसोई|मुख्य|सूस)|[,،;؛\n]|$)/iu);name=(m?.[1]||'').trim().slice(0,40);}
+  const job=/شيف رئيسي|head chef|chef de cuisine|मुख्य शेफ/u.test(t)?'head_chef':/شيف ثانوي|sous[- ]chef|second de cuisine|सूस शेफ/u.test(t)?'sous_chef':/شيف بار|bar chef|chef de bar|बार शेफ/u.test(t)?'bar_chef':'employee';
+  const section=/\bbar\b|بار|बार/u.test(t)?'bar':/\bkitchen\b|cuisine|مطبخ|रसोई/u.test(t)?'kitchen':null;
+  const days=[/الاثنين|اثنين|\bmonday\b|\blundi\b|सोमवार/u,/الثلاثاء|ثلاثاء|\btuesday\b|\bmardi\b|मंगलवार/u,/الاربعاء|اربعاء|\bwednesday\b|\bmercredi\b|बुधवार/u,/الخميس|خميس|\bthursday\b|\bjeudi\b|गुरुवार/u,/الجمعة|جمعة|\bfriday\b|\bvendredi\b|शुक्रवार/u,/السبت|سبت|\bsaturday\b|\bsamedi\b|शनिवार/u,/الاحد|احد|\bsunday\b|\bdimanche\b|रविवार/u];
+  const selected=days.map((r,i)=>r.test(t)?i:null).filter(x=>x!==null);
+  const connector=/\b(?:to|a|au|until)\b|[-–—]|الى|حتى|للساعة|\sلل|^\s*ل\s*$|तक|से/u;
+  const times=[...t.matchAll(/(?<![\d@])([01]?\d|2[0-3])(?:[:h.]([0-5]\d))?(?![\d@])/gu)].map(m=>({v:m[1].padStart(2,'0')+':'+(m[2]||'00'),start:m.index,end:m.index+m[0].length}));
+  const schedule={};
+  if(selected.length===1||selected.length>1&&/every|all|chaque|كل|جميع|हर/u.test(t)){
+    if([2,4].includes(times.length)&&times[0].v!==times[1].v&&connector.test(t.slice(times[0].end,times[1].start))&&(!times[2]||times[2].v!==times[3].v&&connector.test(t.slice(times[2].end,times[3].start)))){
+      for(const day of selected)schedule[day]=times.length===2?{s:times[0].v,e:times[1].v}:{s:times[0].v,e:times[1].v,s2:times[2].v,e2:times[3].v};
+    }
+  }
+  return {action:edit?'edit':'add',staffId:edit?matching[0].id:null,name,job,section,schedule};
+}
+function scheduleAt(s,ms){if(!s)return s;const previous=(s.scheduleHistory||[]).find(x=>ms<x.until);return previous?{...s,sched:previous.sched,section:previous.section,earlyCount:previous.earlyCount}:s}
+function voiceScheduleVersion(previous,next,now=Date.now()){
+  if(!previous?.id||JSON.stringify(previous.sched||{})===JSON.stringify(next.sched||{})&&previous.section===next.section&&previous.earlyCount===next.earlyCount)return next;
+  const d=new Date(now);d.setHours(0,0,0,0);d.setDate(d.getDate()+1);const until=d.getTime(),history=[...(previous.scheduleHistory||[])];
+  if(history.at(-1)?.until!==until)history.push({until,sched:previous.sched||{},section:previous.section||'kitchen',earlyCount:!!previous.earlyCount});
+  return {...next,scheduleHistory:history};
+}
+async function resendLinkedInvite(v,deps){
+  if(deps.ownerAuth.currentUser?.uid!==OWNER)throw Error('owner-only');
+  const current=await deps.readProfile(v.staffId);
+  if(!current?.accountUid||current.accountUid===OWNER||current.accountUid!==v.accountUid||current.email!==v.email||!current.inviteAttendanceRole||!current.inviteStockRole)throw Error('profile-changed');
+  const p=validateInvitation({name:current.name,email:current.email,staffId:v.staffId,jobRole:current.jobRole||'employee',section:current.section||'kitchen',attendanceRole:current.inviteAttendanceRole||'staff',stockRole:current.inviteStockRole||'none',restaurantId:current.inviteRestaurantId||''});
+  if(p.stockRole!=='none'&&!await deps.ownsRestaurant(p.restaurantId,OWNER))throw Error('restaurant-not-owned');
+  if(deps.ownerAuth.currentUser?.uid!==OWNER)throw Error('owner-session-changed');
+  if(!deps.confirm(p))return false;
+  await deps.ownerAuth.sendPasswordResetEmail(p.email,{url:p.continueUrl,handleCodeInApp:false});
+  return true;
+}
+
 {
 /* ---------- languages ---------- */
 const MODE=window.APP_MODE||'staff',COL=k=>'dawam_'+k;
@@ -133,8 +186,57 @@ bkT:'Sauvegarde',bkP:'Toutes les données sont sur cet appareil uniquement. Tél
 codeIsStaff:'Ce code appartient à un employé, choisissez-en un autre',setSaved:'Réglages enregistrés',adm4:'Le code de gestion doit avoir 4 chiffres',
 dbSlow:'Impossible de joindre les données pour l’instant… vérifiez la connexion.',dbErr:'Problème d’accès aux données. Fermez la page et rouvrez-la.',local:'Les données sont enregistrées sur cet appareil seulement. Ouvrez la page connecté à Claude pour les enregistrer et les voir sur tous les appareils.'}
 };
-let langPref='auto';try{langPref=localStorage.getItem('dawam-lang')||'auto'}catch(e){}
-const detect=()=>{for(const l of (navigator.languages||[navigator.language||'en'])){const k=String(l).slice(0,2).toLowerCase();if(L[k])return k}return 'en'};
+L.hi={dir:'ltr',app:'रेस्तराँ ड्यूटी',adm:' · प्रबंधन',here:n=>'अभी उपस्थित: '+n,admLink:'प्रबंधन',staffLink:'कर्मचारी ऐप',
+days:['रविवार','सोमवार','मंगलवार','बुधवार','गुरुवार','शुक्रवार','शनिवार'],wd:['सोमवार','मंगलवार','बुधवार','गुरुवार','शुक्रवार','शनिवार','रविवार'],
+months:['जनवरी','फ़रवरी','मार्च','अप्रैल','मई','जून','जुलाई','अगस्त','सितंबर','अक्टूबर','नवंबर','दिसंबर'],
+loading:'लोड हो रहा है…',noStaffT:'अभी कोई कर्मचारी नहीं',noStaffP:'प्रबंधन कर्मचारी जोड़ता है।',enter:'अपना कोड दर्ज करें',codeHint:'हर कर्मचारी का 4 अंकों का कोड है',wrong:'गलत कोड',clr:'साफ़ करें',del1:'हटाएँ',
+hello:n=>'नमस्ते '+n,lock:'लॉक करें',schedToday:'आज का समय: ',noSchedToday:'आज आपकी ड्यूटी नहीं है',outSt:'ड्यूटी शुरू नहीं हुई',
+inSince:t=>t+' बजे से ड्यूटी पर',countedFrom:t=>' ('+t+' से गिना गया)',late:m=>m+' मिनट की देरी',mustLeave:t=>'ड्यूटी '+t+' बजे समाप्त होगी',
+btnOut:'ड्यूटी समाप्त करें और हस्ताक्षर करें',btnIn:'ड्यूटी शुरू करें और हस्ताक्षर करें',sWeek:'इस सप्ताह काम',sNeed:'साप्ताहिक निर्धारित समय',sLeft:'इस सप्ताह बाकी',sOt:'इस सप्ताह ओवरटाइम',sMonth:'इस महीने का कुल',
+weekT:'इस सप्ताह का शेड्यूल और घंटे',thDay:'दिन',thSched:'शेड्यूल',thInOut:'आगमन – प्रस्थान',thCounted:'गिना गया',thExtra:'ओवरटाइम',off:'छुट्टी',now:'अभी',
+rules:(m,e)=>(e?'समय से पहले आने पर प्रवेश के समय से अतिरिक्त समय गिना जाता है।':'निर्धारित समय से पहले आने पर शेड्यूल के समय से गिना जाता है।')+` देर से आने या जल्दी जाने पर समय काटा जाता है। ड्यूटी खत्म होने के बाद ${m} मिनट या अधिक काम ओवरटाइम है।`,
+signOut:t=>t+' बजे ड्यूटी समाप्त करें',signIn:t=>t+' बजे ड्यूटी शुरू करें',signHint:'बॉक्स में उँगली से हस्ताक्षर करें',
+tOut:(r,o,e)=>'धन्यवाद! '+r+' गिने गए'+(o?' + '+o+' ओवरटाइम':'')+(e?' · '+e+' मिनट पहले गए':''),tIn:(n,t,l)=>'नमस्ते '+n+', '+t+' बजे ड्यूटी शुरू'+(l?' · '+l+' मिनट देर':''),
+signOk:'हस्ताक्षर किए, पुष्टि करें',cancel:'रद्द करें',mustSign:'पहले हस्ताक्षर करें',sigIn:'आगमन',sigOut:'प्रस्थान',sigAlt:'हस्ताक्षर',
+sure:'क्या आप निश्चित हैं?',yes:'हाँ',no:'नहीं',ePerm:'इस खाते को सहेजने की अनुमति नहीं',eSave:'सहेजा नहीं गया, फिर कोशिश करें',eDel:'हटाया नहीं गया, फिर कोशिश करें',
+firstT:'पहली बार? प्रबंधन कोड सेट करें',firstP:'4 अंक, प्रबंधन ऐप खोलने के लिए',eg:'जैसे 4821',save:'सहेजें',admCode:'प्रबंधन कोड',need4:'4 अंक आवश्यक हैं',pinSaved:'प्रबंधन कोड सहेजा गया',
+admUi:'प्रबंधन ऐप',lockAdm:'प्रबंधन लॉक करें',tToday:'अवलोकन',tStaff:'कर्मचारी और शेड्यूल',tMonth:'मासिक रिपोर्ट',tSet:'सेटिंग्स',
+todayT:'आज की उपस्थिति',startT:'कर्मचारी जोड़कर शुरू करें',addStaff:'कर्मचारी जोड़ें',thStaff:'कर्मचारी',thStatus:'स्थिति',stIn:'उपस्थित',stDone:'समाप्त',stAbsent:'नहीं पहुँचे',stNot:'अभी नहीं',
+lateS:m=>m+' मिनट देर',earlyS:m=>m+' मिनट जल्दी गए',otS:d=>'ओवरटाइम '+d,
+staffT:n=>'कर्मचारी ('+n+')',newStaff:'+ नया कर्मचारी',thName:'नाम',thCode:'कोड',thWeekH:'घंटे/सप्ताह',edit:'संपादित करें',del:'हटाएँ',noSched:'कोई शेड्यूल नहीं',nobody:'अभी कोई नहीं',
+nsT:'नया कर्मचारी',esT:'कर्मचारी संपादित करें',code4:'कोड (4 अंक)',newCode:'नया कोड',schedL:'साप्ताहिक शेड्यूल (छुट्टी के दिन हटाएँ)',sh1:'शिफ़्ट 1',sh2:'शिफ़्ट 2',sh2Hint:'दूसरी शिफ़्ट वैकल्पिक है।',copyDays:'पहले कार्यदिवस का समय सभी दिनों में कॉपी करें',from:'से',to:'तक',work:'कार्य',
+markOne:'कम से कम एक दिन चुनें',needName:'नाम दर्ज करें',code4e:'कोड 4 अंकों का होना चाहिए',codeUsed:'यह कोड पहले से है, दूसरा चुनें',fillDay:d=>d+' का समय भरें',added:(n,c)=>n+' जोड़ा गया – कोड '+c,saved:'सहेजा गया',
+delStaff:n=>`${n} को हटाएँ? पिछली शिफ़्ट रिपोर्ट में रहेंगी।`,
+mPrev:'← पिछला महीना',mNext:'अगला महीना →',thDays:'दिन',thReg:'सामान्य',thOt:'ओवरटाइम',thLate:'देर',thEarly:'जल्दी गए',thTotal:'कुल',total:'कुल',noShifts:'कोई शिफ़्ट नहीं',
+copyRep:'रिपोर्ट कॉपी करें',copied:'रिपोर्ट कॉपी हो गई',copyHere:'यहाँ से कॉपी करें',closeB:'बंद करें',details:'शिफ़्ट विवरण',all:'सभी कर्मचारी',manualB:'+ मैन्युअल शिफ़्ट',
+forgot:'यदि कोई प्रस्थान दर्ज करना भूल गया, संपादन करें और सही समय डालें।',thNotes:'टिप्पणियाँ',thSig:'हस्ताक्षर',stillIn:'अभी उपस्थित',earlyN:m=>m+' मिनट जल्दी',outside:'शेड्यूल के बाहर',edited:'संपादित',nothing:'अभी कुछ नहीं',mU:' मिनट',
+repHead:(m,y)=>`ड्यूटी रिपोर्ट ${m} ${y}`,repLine:(n,r,o,t)=>`${n}: ${r} सामान्य + ${o} ओवरटाइम = ${t} घंटे`,
+manT:'मैन्युअल शिफ़्ट',eshT:'शिफ़्ट संपादित करें',date:'तारीख',inL:'आगमन',outL:'प्रस्थान (खाली = अभी उपस्थित)',needDI:'तारीख और आगमन समय दर्ज करें',delSh:'यह शिफ़्ट हटाएँ?',firstStaff:'पहले कर्मचारी जोड़ें',deleted:'हटाया गया कर्मचारी',
+setT:'सेटिंग्स',newAdm:'नया प्रबंधन कोड (4 अंक)',noChange:'खाली = कोई बदलाव नहीं',otMinL:'ओवरटाइम गिनने से पहले न्यूनतम मिनट',linksT:'दोनों लिंक',
+staffLinkP:'<b>कर्मचारी ऐप:</b> रेस्तराँ के डिवाइस पर खोलें।',admLinkP:'<b>प्रबंधन ऐप:</b> प्रबंधन के लिए।',
+bkT:'बैकअप',bkP:'डेटा का बैकअप डाउनलोड करें।',bkDl:'बैकअप डाउनलोड करें',bkUp:'बैकअप पुनर्स्थापित करें',bkSure:'मौजूदा डेटा बैकअप से बदल जाएगा। जारी रखें?',bkOk:'डेटा पुनर्स्थापित हुआ',bkBad:'यह सही बैकअप नहीं है',bkDone:'बैकअप सहेजा गया',csvB:'मासिक रिपोर्ट डाउनलोड करें (Excel)',instT:'डिवाइस पर इंस्टॉल करें',instP:'ब्राउज़र में ऐप खोलकर होम स्क्रीन पर जोड़ें।',earlyL:'जल्दी आगमन गिनें',earlyH:'चालू: वास्तविक प्रवेश से समय गिना जाएगा। बंद: निर्धारित समय से।',thEarlyIn:'जल्दी आगमन',of:'में से',mWork:'इस महीने काम',mMiss:'इस महीने बाकी',mOt:'इस महीने अतिरिक्त',stHere:'अभी उपस्थित',stSched:'आज निर्धारित',stLate:'आज देर',stAbsent:'नहीं पहुँचे',stMonthH:'इस महीने घंटे',stMonthOt:'इस महीने अतिरिक्त',admApp:'ड्यूटी प्रबंधन',noServer:'सर्वर से कनेक्ट नहीं है।',fbErr:'सर्वर से संपर्क नहीं हुआ। इंटरनेट जाँचें और ऐप फिर खोलें।',offline:'ऑफ़लाइन · रिकॉर्ड यहाँ रखे गए हैं',offPend:'ऑफ़लाइन · अपलोड बाकी',syncing:'रिकॉर्ड अपलोड हो रहे हैं…',firstOnline:'पहली बार इंटरनेट के साथ ऐप खोलें।',totMonth:'इस महीने कुल घंटे',totWeek:'इस सप्ताह',totToday:'आज',hrs:'घंटे',totT:'प्रति कर्मचारी कुल घंटे',codesNote:'कोड केवल साधारण लॉक हैं।',langNote:'ऐप डिवाइस की भाषा का अनुसरण करता है। आप भाषा बदल सकते हैं।',
+codeIsStaff:'यह किसी कर्मचारी का कोड है, दूसरा चुनें',setSaved:'सेटिंग्स सहेजी गईं',adm4:'प्रबंधन कोड 4 अंकों का होना चाहिए',
+dbSlow:'डेटा नहीं मिल रहा… इंटरनेट जाँचें।',dbErr:'डेटा प्राप्त करने में समस्या। ऐप फिर खोलें।',local:'डेटा इस डिवाइस पर सहेजा गया है।'};
+
+const HI_INLINE={"Account": "खाता", "Account awaiting email": "ईमेल की प्रतीक्षा", "Account created, email delivery not confirmed.": "खाता बन गया, ईमेल भेजे जाने की पुष्टि नहीं हुई।", "Account not assigned or incorrect credentials": "खाता आवंटित नहीं है या लॉगिन जानकारी गलत है", "Account not assigned to this interface or offline. Contact management.": "इस खाते को इस ऐप की अनुमति नहीं है या यह ऑफ़लाइन है। प्रबंधन से संपर्क करें।", "Action": "कार्रवाई", "Actual attendance": "वास्तविक उपस्थिति", "Actual clocked hours": "वास्तविक दर्ज घंटे", "Add and invite an employee": "कर्मचारी जोड़ें और आमंत्रित करें", "Add the app to your home screen. A connection is required to confirm saves.": "ऐप को होम स्क्रीन पर जोड़ें। सहेजने की पुष्टि के लिए इंटरनेट आवश्यक है।", "After": "बाद में", "Already ordered": "पहले ही ऑर्डर किया गया", "Already ordered; no change": "पहले ही ऑर्डर किया गया; कोई बदलाव नहीं", "Application access only, never source-code access. The invitation lets the employee set their own password.": "केवल ऐप तक पहुँच, स्रोत कोड तक नहीं। आमंत्रण से कर्मचारी अपना पासवर्ड तय करता है।", "Assign a supplier to multiple items": "कई उत्पादों को एक आपूर्तिकर्ता से जोड़ें", "Assign supplier": "आपूर्तिकर्ता जोड़ें", "Attendance": "उपस्थिति", "Attendance access": "उपस्थिति की पहुँच", "Attendance manager": "उपस्थिति प्रबंधक", "Audit log": "बदलावों का रिकॉर्ड", "Automatic schedule, no signature; not proof of actual attendance.": "स्वचालित शेड्यूल, हस्ताक्षर नहीं; वास्तविक उपस्थिति का प्रमाण नहीं।", "Automatically on shift (scheduled)": "स्वचालित ड्यूटी (निर्धारित)", "Bar": "बार", "Bar chef": "बार शेफ", "Based on past orders. Check actual stock before ordering.": "पिछले ऑर्डर के आधार पर। ऑर्डर से पहले वास्तविक स्टॉक जाँचें।", "Before": "पहले", "Change password": "पासवर्ड बदलें", "Check stock": "स्टॉक जाँचें", "Check the fields and restaurant": "जानकारी और रेस्तराँ जाँचें", "Choose a different strong password of at least 8 characters": "कम से कम 8 अक्षरों का अलग मज़बूत पासवर्ड चुनें", "Choose restaurant": "रेस्तराँ चुनें", "Clear selection": "चयन साफ़ करें", "Clock in": "ड्यूटी शुरू करें", "Confirm new password": "नए पासवर्ड की पुष्टि करें", "Connect Gmail": "Gmail जोड़ें", "Could not connect the same administrator account": "उसी प्रबंधन खाते से कनेक्ट नहीं हो सका", "Could not load data. Check access and connection.": "डेटा लोड नहीं हुआ। अनुमति और इंटरनेट जाँचें।", "Created": "बनाया गया", "Current month history": "इस महीने का इतिहास", "Current password": "वर्तमान पासवर्ड", "Current password is incorrect": "वर्तमान पासवर्ड गलत है", "Current shift": "वर्तमान शिफ़्ट", "Current shift duration": "वर्तमान शिफ़्ट की अवधि", "Current time": "वर्तमान समय", "Dawam": "Dawam", "Deleted": "हटाया गया", "Direct sending is not enabled yet; drafting an email is still available.": "सीधा ईमेल भेजना अभी चालू नहीं है; मसौदा बना सकते हैं।", "Disconnect mail": "ईमेल अलग करें", "Edited": "संपादित", "Email address": "ईमेल पता", "Email sent, but order not recorded. Review before resending.": "ईमेल भेजा गया, लेकिन ऑर्डर दर्ज नहीं हुआ। दोबारा भेजने से पहले जाँचें।", "Employee": "कर्मचारी", "Employee profile not found": "कर्मचारी प्रोफ़ाइल नहीं मिली", "End-of-day reminder": "दिन के अंत का रिमाइंडर", "Enter your current and new password (at least 8 characters). Other devices may require signing in again.": "वर्तमान और नया पासवर्ड (कम से कम 8 अक्षर) दर्ज करें। अन्य डिवाइस पर फिर लॉग इन करना पड़ सकता है।", "Head chef": "मुख्य शेफ", "History": "इतिहास", "Immutable log from activation of this version.": "इस संस्करण के सक्रिय होने से बदलावों का सुरक्षित रिकॉर्ड।", "Invitation failed. Review account and access.": "आमंत्रण विफल। खाता और पहुँच जाँचें।", "Invitation sent": "आमंत्रण भेजा गया", "Invitations not yet enabled": "आमंत्रण अभी चालू नहीं हैं", "Items assigned to supplier": "उत्पाद आपूर्तिकर्ता से जोड़े गए", "Job": "पद", "Kitchen": "रसोई", "Last ordered": "अंतिम ऑर्डर", "Last quantity": "अंतिम मात्रा", "Mailbox connected": "ईमेल जुड़ गया", "Manual changes": "मैन्युअल बदलाव", "Month": "महीना", "Month (planned)": "महीना (निर्धारित)", "My account": "मेरा खाता", "Navigation": "नेविगेशन", "New password": "नया पासवर्ड", "No overdue items in the available history.": "उपलब्ध इतिहास में कोई विलंबित उत्पाद नहीं।", "None": "कोई नहीं", "Off shift": "ड्यूटी पर नहीं", "Offline — saving unavailable": "ऑफ़लाइन — सहेजना उपलब्ध नहीं", "On shift": "ड्यूटी पर", "Order already sent; verify before resending": "ऑर्डर पहले ही भेजा गया; दोबारा भेजने से पहले जाँचें", "Order sent and recorded": "ऑर्डर भेजा और दर्ज किया गया", "Orders and preparations to review": "जाँचने के लिए ऑर्डर और तैयारियाँ", "Overlaps another shift": "दूसरी शिफ़्ट से समय टकराता है", "Password": "पासवर्ड", "Password change failed. Check your connection and account, then retry.": "पासवर्ड नहीं बदल सका। इंटरनेट और खाता जाँचकर फिर कोशिश करें।", "Password changed": "पासवर्ड बदल गया", "Passwords do not match": "पासवर्ड मेल नहीं खाते", "Personal account": "व्यक्तिगत खाता", "Planned shifts": "निर्धारित शिफ़्ट", "Print / PDF": "प्रिंट / PDF", "Ready to clock in": "ड्यूटी शुरू करने के लिए तैयार", "Reconnect": "फिर कनेक्ट करें", "Refresh suggestions": "सुझाव अपडेट करें", "Reminder time (device time)": "रिमाइंडर का समय (डिवाइस का समय)", "Reminder while the app is active. Closed-app notifications require the push service.": "ऐप सक्रिय होने पर रिमाइंडर। बंद ऐप के लिए पुश सेवा आवश्यक है।", "Restaurant": "रेस्तराँ", "Restaurant management and employee": "रेस्तराँ प्रबंधन और कर्मचारी", "Restaurant operations only; ownership and access remain with the owner.": "केवल रेस्तराँ संचालन; स्वामित्व और अनुमतियाँ मालिक के पास हैं।", "Review this unusually long shift with management": "इस असामान्य रूप से लंबी शिफ़्ट की प्रबंधन से जाँच करें", "Saving…": "सहेजा जा रहा है…", "Scheduled end passed — remember to clock out": "निर्धारित समाप्ति समय बीत गया — ड्यूटी समाप्त करना याद रखें", "Scheduled shift ended": "निर्धारित शिफ़्ट समाप्त", "Scheduled shift · no signature": "निर्धारित शिफ़्ट · हस्ताक्षर नहीं", "Section": "विभाग", "Secure sign-in": "सुरक्षित लॉगिन", "Select": "चुनें", "Select items, then save the supplier assignment.": "उत्पाद चुनें, फिर आपूर्तिकर्ता का चयन सहेजें।", "Select up to 400 items at once": "एक बार में अधिकतम 400 उत्पाद चुनें", "Select visible items": "दिख रहे उत्पाद चुनें", "Send directly": "सीधे भेजें", "Send directly from the manager’s mailbox after secure connection.": "सुरक्षित कनेक्शन के बाद प्रबंधक के ईमेल से सीधे भेजें।", "Send invitation": "आमंत्रण भेजें", "Send not confirmed. Check Sent mail before retrying.": "भेजने की पुष्टि नहीं हुई। दोबारा भेजने से पहले भेजे गए ईमेल जाँचें।", "Send order to ": "ऑर्डर भेजें: ", "Send orders by email": "ईमेल से ऑर्डर भेजें", "Send the invitation to this address with the selected permissions?": "चुनी गई अनुमतियों के साथ इस पते पर आमंत्रण भेजें?", "Shift ends": "शिफ़्ट समाप्ति", "Shift ends in less than 15 minutes": "शिफ़्ट 15 मिनट से कम समय में समाप्त होगी", "Shift not started": "शिफ़्ट शुरू नहीं हुई", "Sign in": "लॉग इन", "Sign in to your individual account": "अपने व्यक्तिगत खाते से लॉग इन करें", "Sign out": "लॉग आउट", "Sign out of account": "खाते से लॉग आउट करें", "Sign-in failed: check your email and password": "लॉगिन विफल: ईमेल और पासवर्ड जाँचें", "Sous chef": "सहायक शेफ", "Stock access": "स्टॉक तक पहुँच", "This account is for employees only": "यह खाता केवल कर्मचारियों के लिए है", "Today": "आज", "Today (planned)": "आज (निर्धारित)", "Today’s suggestions": "आज के सुझाव", "Use your individual account assigned by management": "प्रबंधन से मिले व्यक्तिगत खाते का इस्तेमाल करें", "Verified history not yet available.": "सत्यापित इतिहास अभी उपलब्ध नहीं है।", "View hours history": "घंटों का इतिहास देखें", "Wait for the save confirmation": "सहेजने की पुष्टि की प्रतीक्षा करें", "Week": "सप्ताह", "Week (planned)": "सप्ताह (निर्धारित)", "Your account stays signed in on this device until you sign out.": "लॉग आउट करने तक आपका खाता इस डिवाइस पर लॉग इन रहेगा।", "Your planned shift": "आपकी निर्धारित शिफ़्ट", "auto": "स्वचालित", "days": "दिन", "items to order": "ऑर्डर करने के उत्पाद", "open preparations": "बाकी तैयारियाँ"};
+const hiInline=(en)=>HI_INLINE[en]??en;
+let languageUid=null, greetingEligible=false;
+const validPref=v=>['auto','ar','en','fr','hi'].includes(v);
+const prefRead=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const prefWrite=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const scopedLanguageKey=uid=>'restaurant-ui-language:'+encodeURIComponent(uid);
+const greetingKey=uid=>'restaurant-hi-welcome:'+encodeURIComponent(uid);
+const choosePref=(uid,profile,legacy)=>{const allowHi=!!(uid&&profile?.preferredLanguage==='hi'&&profile?.welcomeGreeting===true),permitted=v=>validPref(v)&&(v!=='hi'||allowHi),saved=uid&&prefRead(scopedLanguageKey(uid));return permitted(saved)?saved:uid&&permitted(profile?.preferredLanguage)?profile.preferredLanguage:permitted(legacy)?legacy:'auto'};
+function setLanguageIdentity(uid,profile){languageUid=uid||null;greetingEligible=!!(uid&&profile?.preferredLanguage==='hi'&&profile?.welcomeGreeting===true);langPref=choosePref(languageUid,profile,legacyLanguage());refreshLanguage()}
+function saveLanguageChoice(v){langPref=validPref(v)&&(v!=='hi'||greetingEligible)?v:'auto';if(languageUid)prefWrite(scopedLanguageKey(languageUid),langPref);else saveLegacyLanguage(langPref);refreshLanguage()}
+function greetingHTML(){return greetingEligible&&languageUid&&prefRead(greetingKey(languageUid))!=='seen'?`<aside role="status" style="border:1px solid currentColor;border-radius:12px;padding:14px;margin:12px 0;text-align:center" lang="hi" dir="ltr"><b>नमस्ते! 😜</b><p>आपका स्वागत है! आज का दिन शानदार हो।</p><button id="dismissHindiGreeting" type="button" class="btn">ठीक है</button></aside>`:''}
+function dismissGreeting(){if(languageUid)prefWrite(greetingKey(languageUid),'seen')}
+
+function legacyLanguage(){return prefRead('dawam-lang')}
+function saveLegacyLanguage(v){prefWrite('dawam-lang',v)}
+function refreshLanguage(){setLang();const select=document.querySelector('#lang');if(select){const hi=select.querySelector('option[value=hi]');if(hi){hi.hidden=!greetingEligible;hi.disabled=!greetingEligible}select.value=langPref}}
+let langPref=choosePref(null,null,legacyLanguage());
+const detect=()=>{for(const l of (navigator.languages||[navigator.language||'en'])){const k=String(l).slice(0,2).toLowerCase();if(L[k]&&k!=='hi')return k}return 'en'};
 let lang,T;
 function setLang(){lang=langPref!=='auto'&&L[langPref]?langPref:detect();T=L[lang];document.documentElement.lang=lang;document.documentElement.dir=T.dir;document.title=T.app}
 setLang();
@@ -143,7 +245,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const p2=n=>String(n).padStart(2,'0');
 const hm=ms=>{const d=new Date(ms);return p2(d.getHours())+':'+p2(d.getMinutes())};
-const dur=ms=>{const m=Math.max(0,Math.round(ms/60000)),h=Math.floor(m/60),n=p2(m%60);return lang==='ar'?h+' س '+n+' د':lang==='fr'?h+' h '+n:h+'h '+n+'m'};
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60000)),h=Math.floor(m/60),n=p2(m%60);return lang==='ar'?h+' س '+n+' د':lang==='fr'?h+' h '+n:lang==='hi'?h+' घंटे '+n+' मिनट':h+'h '+n+'m'};
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table'),h=t&&t.tHead&&t.tHead.rows[0];c.dataset.l=h&&h.cells[i]?h.cells[i].textContent:''}}).observe(document.documentElement,{childList:true,subtree:true});
 const mins=ms=>Math.round(Math.max(0,ms)/60000);
 const dm=d=>{d=new Date(d);return d.getDate()+'/'+(d.getMonth()+1)};
@@ -163,7 +265,7 @@ let me=null,idle=null,staffTab='pointage';
 let auditRows=[];
 let inviteDB=null;
 let auth=null, access=null, authReady=false, authBusy=false, authMessage='', stopping=null, generation=0, writes=0, filesReady=false;
-const tr=(ar,fr,en)=>lang==='ar'?ar:lang==='fr'?fr:en;
+const tr=(ar,fr,en)=>lang==='ar'?ar:lang==='fr'?fr:lang==='hi'?hiInline(en):en;
 const isAdmin=()=>access?.role==='admin';
 const myStaff=()=>access?.staffId||'';
 const ownWarning=()=>tr('راجع وقت الدوام الطويل مع الإدارة','Vérifiez ce service inhabituellement long avec la direction','Review this unusually long shift with management');
@@ -171,7 +273,7 @@ function longShift(sh){return (sh.out||Date.now())-sh.in>12*3600000}
 function loginView(){
   if(!authReady)return '<div class="empty">'+T.loading+'</div>';
   if(access&&!filesReady)return '<div class="empty">'+(authMessage||T.loading)+'</div><button id="leaveAccount">'+tr('تسجيل الخروج','Déconnexion','Sign out')+'</button>';
-  return `<div class="lock"><h2>${tr('دخول آمن','Connexion sécurisée','Secure sign-in')}</h2><p class="muted">${tr('استخدم حسابك الشخصي المخصص من الإدارة','Utilisez votre compte personnel attribué par la direction','Use your individual account assigned by management')}</p><form class="form" id="loginForm"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>${tr('كلمة المرور','Mot de passe','Password')}<input type="password" name="password" autocomplete="current-password" required></label><button class="pri" ${authBusy?'disabled':''}>${tr('دخول','Connexion','Sign in')}</button></form><p role="status" class="lt">${esc(authMessage)}</p>${auth?.currentUser?'<button id="leaveAccount">'+tr('تسجيل الخروج','Déconnexion','Sign out')+'</button>':''}</div>`;
+  return `<div class="lock"><h2>${tr('دخول آمن','Connexion sécurisée','Secure sign-in')}</h2><p class="muted">${tr('استخدم حسابك الشخصي المخصص من الإدارة','Utilisez votre compte personnel attribué par la direction','Use your individual account assigned by management')}</p><form class="form" id="loginForm"><label>${lang==='hi'?'ईमेल':'Email'}<input type="email" name="email" autocomplete="username" required></label><label>${tr('كلمة المرور','Mot de passe','Password')}<input type="password" name="password" autocomplete="current-password" required></label><button class="pri" ${authBusy?'disabled':''}>${tr('دخول','Connexion','Sign in')}</button></form><p role="status" class="lt">${esc(authMessage)}</p>${auth?.currentUser?'<button id="leaveAccount">'+tr('تسجيل الخروج','Déconnexion','Sign out')+'</button>':''}</div>`;
 }
 async function changeOwnPassword(user,current,next,confirm){
   if(!user||user!==auth?.currentUser||user.isAnonymous||!user.email)throw Error('account-unavailable');
@@ -217,18 +319,18 @@ function automaticState(s,now=Date.now()){const today=plannedSlots(s,now),prev=p
 const autoLabel=(s,now=Date.now())=>{const a=automaticState(s,now);return a.active?tr('وصل تلقائياً حسب الجدول','En service automatiquement (planning)','Automatically on shift (scheduled)'):a.done?tr('انتهت الوردية حسب الجدول','Service terminé selon planning','Scheduled shift ended'):tr('لم تبدأ الوردية','Service pas encore commencé','Shift not started')};
 const statusLabel=s=>scheduledOnly(s)?tr('دوام مبرمج · بدون توقيع','Service planifié · sans signature','Scheduled shift · no signature'):tr('حضور فعلي','Pointage réel','Actual attendance');
 function staffMeta(s){return [jobTitle(s),sectionLabel(s.section),statusLabel(s),s.accountStatus==='pending'?tr('الحساب ينتظر الإيميل','Compte en attente d’e-mail','Account awaiting email'):''].filter(Boolean).join(' · ')}
-function plannedSlots(s,ms){const x=s?.sched?.[di(ms)]||{};return [[x.s,x.e,x.section||s.section],[x.s2,x.e2,x.section2||s.section]].filter(v=>v[0]&&v[1]).map(([a,b,sec])=>({a,b,sec,S:at(ms,a),E:at(ms,b)<=at(ms,a)?plusDays(at(ms,b),1).getTime():at(ms,b)}))}
+function plannedSlots(s,ms){s=scheduleAt(s,ms);const x=s?.sched?.[di(ms)]||{};return [[x.s,x.e,x.section||s.section],[x.s2,x.e2,x.section2||s.section]].filter(v=>v[0]&&v[1]).map(([a,b,sec])=>({a,b,sec,S:at(ms,a),E:at(ms,b)<=at(ms,a)?plusDays(at(ms,b),1).getTime():at(ms,b)}))}
 function plannedDuration(s,a,b){let total=0;for(let d=new Date(a);d.getTime()<b;d=plusDays(d,1))for(const w of plannedSlots(s,d.getTime()))total+=Math.max(0,Math.min(w.E,b)-Math.max(w.S,a));return total}
 function plannedText(s,ms){return plannedSlots(s,ms).map(w=>esc(w.a)+'–'+esc(w.b)+(w.sec?' ('+esc(sectionLabel(w.sec))+')':'')).join('<br>')}
 function scheduledDashboard(s){
  const now=Date.now(),d0=new Date(new Date().setHours(0,0,0,0)),w=weekStart(),month=monthStart(),today=plannedSlots(s,now),active=automaticState(s,now).active;
  return `<section class="sec account-card"><h2>${tr('دوامك المبرمج','Votre service planifié','Your planned shift')}</h2><p class="muted">${esc(staffMeta(s))}</p><p class="warning">${tr('الجدول تلقائي، لا يحتاج توقيعاً، ولا يعتبر إثبات حضور فعلي.','Planning automatique, sans signature ; il ne constitue pas un pointage réel.','Automatic schedule, no signature; not proof of actual attendance.')}</p><h3>${tr('اليوم','Aujourd’hui','Today')}</h3><div class="num">${plannedText(s,now)||T.off}</div><p class="${active?'ot':'muted'}">${autoLabel(s,now)}${active?' · '+esc(sectionLabel(active.sec)):' '}</p><div class="stats"><div class="stat"><small>${tr('اليوم (مخطط)','Aujourd’hui (prévu)','Today (planned)')}</small><b>${dur(plannedDuration(s,d0.getTime(),plusDays(d0,1).getTime()))}</b></div><div class="stat"><small>${tr('الأسبوع (مخطط)','Semaine (prévu)','Week (planned)')}</small><b>${dur(plannedDuration(s,w.getTime(),plusDays(w,7).getTime()))}</b></div><div class="stat"><small>${tr('الشهر (مخطط)','Mois (prévu)','Month (planned)')}</small><b>${dur(plannedDuration(s,month.getTime(),monthStart(1).getTime()))}</b></div></div></section>`
 }
-function wins(s,ms){const x=s&&s.sched&&s.sched[di(ms)];return pairs(x).map(([a,b])=>{const S=at(ms,a);let E=at(ms,b);if(E<=S)E=plusDays(E,1).getTime();return{S,E}}).sort((p,q)=>p.S-q.S)}
+function wins(s,ms){s=scheduleAt(s,ms);const x=s&&s.sched&&s.sched[di(ms)];return pairs(x).map(([a,b])=>{const S=at(ms,a);let E=at(ms,b);if(E<=S)E=plusDays(E,1).getTime();return{S,E}}).sort((p,q)=>p.S-q.S)}
 const schedTxt=x=>pairs(x).map(([a,b])=>esc(a)+'–'+esc(b)).join(' + ');
 const winTxt=W=>W.map(z=>hm(z.S)+'–'+hm(z.E)).join(' + ');
 function calc(sh){
-  const s=st(sh.staffId),end=sh.out||Date.now(),W=wins(s,sh.in),all=Math.max(0,end-sh.in);
+  const s=scheduleAt(st(sh.staffId),sh.in),end=sh.out||Date.now(),W=wins(s,sh.in),all=Math.max(0,end-sh.in);
   let reg=0,ot=0,late=0,early=0;
   W.forEach((w,i)=>{reg+=Math.max(0,Math.min(end,w.E)-Math.max(sh.in,w.S));
     if(sh.in>w.S&&sh.in<w.E)late+=sh.in-w.S;
@@ -291,8 +393,9 @@ async function remove(c,id){try{await store.del(c,id);return true}catch(e){toast
 
 /* ---------- modals ---------- */
 const modOn=()=>$('#mod').classList.contains('on');
-function modal(html,bind){$('#box').innerHTML=html;$('#mod').classList.add('on');bind&&bind($('#box'))}
-function close(){$('#mod').classList.remove('on');$('#box').innerHTML='';render()}
+let voiceCleanup=null;
+function modal(html,bind){if(voiceCleanup){voiceCleanup();voiceCleanup=null}$('#box').innerHTML=html;$('#mod').classList.add('on');bind&&bind($('#box'))}
+function close(){if(voiceCleanup){voiceCleanup();voiceCleanup=null}$('#mod').classList.remove('on');$('#box').innerHTML='';render()}
 $('#mod').addEventListener('click',e=>{if(e.target.id==='mod')close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modOn())close()});
 function confirmBox(text,yes){modal(`<h3>${T.sure}</h3><p></p><div class="row"><button class="pri" id="y">${T.yes}</button><button id="n">${T.no}</button></div>`,b=>{b.querySelector('p').textContent=text;b.querySelector('#y').onclick=()=>{close();yes()};b.querySelector('#n').onclick=close})}
@@ -387,9 +490,44 @@ function adminGate(){
   if(!settings.adminPin)return `<div class="lock"><h2>${T.firstT}</h2><p class="muted">${T.firstP}</p><form id="setpin" class="form"><input id="np" inputmode="numeric" maxlength="4" pattern="\\d{4}" required placeholder="${T.eg}"><button class="pri">${T.save}</button></form></div>`;
   return `<div class="lock"><h2>${T.admCode}</h2>${padHTML()}</div>`;
 }
+const vtr=(ar,fr,en,hi)=>lang==='hi'?hi:tr(ar,fr,en);
+const voiceIcon='<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8L12 2zM19 14l1.1 3.9L24 19l-3.9 1.1L19 24l-1.1-3.9L14 19l3.9-1.1L19 14z"/></svg>';
+function attendanceAssistant(){
+  if(MODE!=='admin'||access?.role!=='admin'||!filesReady)return;
+  modal(`<h3 style="display:flex;align-items:center;gap:8px">${voiceIcon} ${vtr('المساعد الذكي','Assistant intelligent','Smart assistant','स्मार्ट सहायक')}</h3>
+  <p class="muted">${vtr('اطلب إضافة موظف أو تعديل جدول. راجع النموذج وأكّد بنفسك. لا نسجل حضوراً أو نرسل دعوة من الكلام.','Demandez un ajout ou une modification de planning. Vérifiez le formulaire. Le pointage et les invitations ne sont pas automatiques.','Ask to add an employee or change a schedule. Review the form yourself. Voice never clocks anyone in or sends invitations.','कर्मचारी जोड़ें या शेड्यूल बदलने को कहें। फ़ॉर्म की समीक्षा करें। उपस्थिति या निमंत्रण अपने आप नहीं भेजे जाते।')}</p>
+  <label>${vtr('الأمر','Commande','Command','आदेश')}<textarea id="voiceCommand" maxlength="500" rows="4" style="width:100%;font:inherit;padding:12px;border:1px solid var(--soft);border-radius:12px" placeholder="${vtr('ضيف موظف أحمد شيف بار الاثنين من 10:00 إلى 14:00','Ajouter employé Alex chef de bar lundi de 10:00 à 14:00','Add employee Alex bar chef Monday from 10:00 to 14:00','कर्मचारी अजय बार शेफ सोमवार 10:00 से 14:00 तक जोड़ें')}"></textarea></label>
+  <p class="muted">${vtr('المتصفح قد يستخدم خدمة خارجية للتعرّف على الصوت. لا تملي كلمات السر أو البريد.','Le navigateur peut utiliser un service externe de reconnaissance vocale. Ne dictez ni mot de passe ni e-mail.','Your browser may use an external speech recognition service. Do not dictate passwords or email addresses.','ब्राउज़र बाहरी वाक् पहचान सेवा इस्तेमाल कर सकता है। पासवर्ड या ईमेल न बोलें।')}</p>
+  <div class="row"><button id="voiceMic" type="button" aria-label="${vtr('تسجيل صوت','Dicter','Dictate','बोलें')}">🎙 ${vtr('احكي','Dicter','Dictate','बोलें')}</button><button class="pri" id="voiceReview" type="button">${vtr('راجع الأمر','Vérifier','Review command','आदेश की समीक्षा')}</button><button id="voiceClose">${T.cancel}</button></div><p id="voiceStatus" role="status" class="muted"></p><div id="voicePreview"></div>`,b=>{
+    const q=k=>b.querySelector(k),input=q('#voiceCommand'),status=q('#voiceStatus'),preview=q('#voicePreview');
+    let recognition=null;
+    const stop=()=>{try{recognition?.abort()}catch(_){ }recognition=null};voiceCleanup=stop;
+    q('#voiceClose').onclick=()=>{stop();close()};
+    q('#voiceMic').onclick=()=>{
+      if(recognition){stop();return}
+      const C=window.SpeechRecognition||window.webkitSpeechRecognition;
+      if(!C){status.textContent=vtr('الصوت غير مدعوم، اكتب الأمر.','Dictée indisponible ; saisissez la commande.','Speech unsupported; type the command.','वाक् पहचान उपलब्ध नहीं है; आदेश लिखें।');return}
+      recognition=new C();recognition.lang=({ar:'ar-SY',fr:'fr-FR',en:'en-US'})[lang]||'en-US';recognition.interimResults=false;recognition.maxAlternatives=1;
+      recognition.onresult=e=>{input.value=String(e.results[0][0].transcript).slice(0,500);preview.innerHTML='';status.textContent=vtr('راجع النص أولاً','Vérifiez le texte','Review the transcript','लिखित पाठ की समीक्षा करें')};
+      recognition.onerror=()=>{status.textContent=vtr('تعذر التعرّف على الصوت، اكتب الأمر.','Dictée impossible ; saisissez la commande.','Speech recognition failed; type the command.','वाक् पहचान विफल; आदेश लिखें।')};
+      recognition.onend=()=>{recognition=null};try{recognition.start()}catch(_){recognition=null}
+    };
+    q('#voiceReview').onclick=()=>{
+      stop();preview.innerHTML='';const p=voicePlan(input.value,staff);
+      if(!['add','edit'].includes(p.action)){status.textContent=vtr('أمر غير واضح أو الاسم موجود؛ استخدم نموذج الموظفين.','Commande ambiguë ou nom existant ; utilisez le formulaire du personnel.','Ambiguous command or existing name; use the staff form.','आदेश अस्पष्ट है या नाम मौजूद है; कर्मचारी फ़ॉर्म इस्तेमाल करें।');return}
+      const target=p.staffId?st(p.staffId):null;
+      if(p.action==='edit'&&!target)return;
+      const days=Object.entries(p.schedule).map(([i,x])=>T.wd[i]+' '+schedTxt(x)).join(' · ');
+      status.textContent=vtr('لن يُحفظ شيء حتى تكمل النموذج وتؤكّد.','Rien ne sera enregistré avant validation du formulaire.','Nothing is saved until you review and confirm the form.','फ़ॉर्म की पुष्टि करने तक कुछ भी सहेजा नहीं जाएगा।');
+      preview.innerHTML='<p><b>'+esc(target?.name||p.name||'—')+'</b> · '+esc(days||vtr('راجع وحدد أوقات الدوام','Vérifiez et précisez les horaires','Review and specify shift times','समय की समीक्षा और पुष्टि करें'))+'</p><button id="voiceForm" class="pri">'+vtr('فتح النموذج للمراجعة','Ouvrir le formulaire','Open editable form','संपादन फ़ॉर्म खोलें')+'</button>';
+      preview.querySelector('#voiceForm').onclick=()=>{if(MODE==='admin'&&access?.role==='admin')editStaff(target,p)};
+    };
+  });
+}
+
 function adminView(){
   const tabs=[['today',T.tToday],['staff',T.tStaff],['month',T.tMonth],['audit',tr('سجل التعديلات','Historique','Audit log')],['set',T.tSet]];
-  return `<div class="row sp" style="margin-bottom:12px"><span class="muted">${T.admUi}</span><button class="small" id="alock">${T.lockAdm}</button></div>
+  return `<div class="row sp" style="margin-bottom:12px"><span class="muted">${T.admUi}</span><button id="attendanceVoice" class="small" style="display:inline-flex;align-items:center;gap:6px;color:var(--ink)">${voiceIcon} ${vtr('المساعد الذكي','Assistant intelligent','Smart assistant','स्मार्ट सहायक')}</button><button class="small" id="alock">${T.lockAdm}</button></div>
   <div class="tabs" role="tablist">${tabs.map(([k,v])=>`<button role="tab" data-at="${k}" aria-selected="${aTab===k}">${v}</button>`).join('')}</div>`+
   (aTab==='today'?todayView():aTab==='staff'?staffView():aTab==='month'?monthView():aTab==='audit'?auditView():setView());
 }
@@ -423,9 +561,12 @@ function staffView(){
   </tbody></table>`;
 }
 function newCode(){let c;do{c=String(Math.floor(1000+Math.random()*9000))}while(staff.some(s=>s.code===c)||c===settings.adminPin);return c}
-function editStaff(s){
-  const n=!s;s=s||{name:'',sched:{}};const ownerCanInvite=auth?.currentUser?.uid===OWNER&&s.id!==myStaff();
-  modal(`<h3>${n?T.nsT:T.esT}</h3><div style="display:grid;gap:10px;margin-top:10px">
+function editStaff(s,voiceDraft=null){
+  if(MODE!=='admin'||access?.role!=='admin'||!filesReady)return;
+  const n=!s;const original=s;s=s||{name:'',sched:{}};
+  if(voiceDraft){const sched={...(s.sched||{})};for(const [i,x] of Object.entries(voiceDraft.schedule||{}))sched[i]={...x,...(sched[i]?.section?{section:sched[i].section}:{}),...(x.s2&&sched[i]?.section2?{section2:sched[i].section2}:{})};s={...s,sched,...(n?{name:voiceDraft.name||'',jobRole:voiceDraft.job,section:voiceDraft.section||'kitchen'}:{})}}
+  const ownerCanInvite=auth?.currentUser?.uid===OWNER&&s.id!==myStaff();
+  modal(`<h3>${n?T.nsT:T.esT}</h3>${(voiceDraft||original)?'<p class="muted">'+vtr('راجع كل الحقول. تغييرات الجدول الحالي تبدأ غداً.','Vérifiez tous les champs. Les changements de planning existant commencent demain.','Review every field. Changes to existing schedules start tomorrow.','सभी फ़ील्ड जाँचें। मौजूदा शेड्यूल के बदलाव कल से शुरू होंगे।')+'</p>':''}<div style="display:grid;gap:10px;margin-top:10px">
     <label>${T.thName}<input id="xn" maxlength="40"></label>
     ${ownerCanInvite?`<label>${tr('البريد الإلكتروني','Adresse e-mail','Email address')}<input id="xiemail" type="email" autocomplete="off" ${s.accountUid?'readonly':''}></label>
     <label>${tr('الوظيفة','Poste','Job')}<select id="xjob"><option value="employee">${tr('موظف','Employé','Employee')}</option><option value="head_chef">${tr('شيف رئيسي','Chef de cuisine','Head chef')}</option><option value="sous_chef">${tr('شيف ثانوي','Second de cuisine','Sous chef')}</option><option value="bar_chef">${tr('شيف بار','Chef de bar','Bar chef')}</option></select></label>
@@ -436,6 +577,7 @@ function editStaff(s){
     <p class="muted">${tr('الصلاحيات داخل التطبيق فقط، ولا تمنح وصولاً إلى البرمجة. الدعوة تطلب تعيين كلمة المرور.','Droits applicatifs uniquement, aucun accès au code. L’invitation permet de définir un mot de passe.','Application access only, never source-code access. The invitation lets the employee set their own password.')}</p>`:''}
 
 
+    ${!ownerCanInvite&&voiceDraft?`<label>${vtr('الوظيفة','Poste','Job','पद')}<select id="voiceJob"><option value="employee">${vtr('موظف','Employé','Employee','कर्मचारी')}</option><option value="head_chef">${vtr('شيف رئيسي','Chef de cuisine','Head chef','मुख्य शेफ')}</option><option value="sous_chef">${vtr('شيف ثانوي','Second de cuisine','Sous chef','सूस शेफ')}</option><option value="bar_chef">${vtr('شيف بار','Chef de bar','Bar chef','बार शेफ')}</option></select></label><label>${vtr('القسم','Section','Section','विभाग')}<select id="voiceSection"><option value="kitchen">${vtr('مطبخ','Cuisine','Kitchen','रसोई')}</option><option value="bar">${vtr('بار','Bar','Bar','बार')}</option></select></label>`:''}
     <label class="dh" style="font-size:15px;font-weight:600"><input type="checkbox" id="xe" ${s.earlyCount?'checked':''}> ${T.earlyL}</label>
     <p class="muted" style="margin:0">${T.earlyH}</p>
     <label>${T.schedL}</label>
@@ -444,21 +586,25 @@ function editStaff(s){
       <div class="sh"><span>${T.sh2}</span><input type="time" data-s2="${i}" value="${esc(x.s2||'')}" aria-label="${w} ${T.sh2} ${T.from}"><input type="time" data-e2="${i}" value="${esc(x.e2||'')}" aria-label="${w} ${T.sh2} ${T.to}"></div></div>`}).join('')}</div>
     <p class="muted" style="margin:0">${T.sh2Hint}</p>
     <button class="small" id="cp" type="button">${T.copyDays}</button>
-    <div class="row"><button class="pri" id="ok">${T.save}</button>${ownerCanInvite?`<button id="inviteSend" ${!INVITATIONS_READY?'disabled':''}>${tr('إرسال الدعوة','Envoyer l’invitation','Send invitation')}</button>`:''}<button id="cn">${T.cancel}</button></div>${ownerCanInvite&&!INVITATIONS_READY?`<p class="muted">${tr('الدعوات غير مفعّلة بعد','Invitations pas encore activées','Invitations not yet enabled')}</p>`:''}</div>`,b=>{
+    <div class="row"><button class="pri" id="ok">${T.save}</button>${ownerCanInvite&&s.accountUid?`<button id="inviteResend">${vtr('إعادة إرسال رابط كلمة السر','Renvoyer le lien de mot de passe','Resend password link','पासवर्ड लिंक दोबारा भेजें')}</button>`:ownerCanInvite?`<button id="inviteSend" ${!INVITATIONS_READY?'disabled':''}>${tr('إرسال الدعوة','Envoyer l’invitation','Send invitation')}</button>`:''}<button id="cn">${T.cancel}</button></div>${ownerCanInvite&&!INVITATIONS_READY?`<p class="muted">${tr('الدعوات غير مفعّلة بعد','Invitations pas encore activées','Invitations not yet enabled')}</p>`:''}</div>`,b=>{
     const q=k=>b.querySelector(k);
     q('#xn').value=s.name;
-    if(ownerCanInvite){q('#xiemail').value=s.email||'';q('#xjob').value=s.jobRole||'employee';q('#xsection').value=s.section||'kitchen';q('#xattrole').value=s.inviteAttendanceRole||'staff';q('#xstockrole').value=s.inviteStockRole||'none';
+    if(ownerCanInvite){q('#xiemail').value=s.email||'';q('#xjob').value=s.jobRole||'employee';q('#xsection').value=s.section||'kitchen';q('#xattrole').value=s.inviteAttendanceRole||'staff';q('#xstockrole').value=s.inviteStockRole||'none';if(s.accountUid){q('#xattrole').disabled=true;q('#xstockrole').disabled=true;q('#xrest').disabled=true;}
       if(inviteDB)inviteDB.collection('restaurants').where('ownerUid','==',OWNER).get({source:'server'}).then(x=>{const sel=q('#xrest');if(!sel)return;for(const doc of x.docs){const o=document.createElement('option');o.value=doc.id;o.textContent=doc.data().name||doc.id;sel.appendChild(o)}if(x.docs.length===1)sel.value=x.docs[0].id;if(s.inviteRestaurantId)sel.value=s.inviteRestaurantId}).catch(()=>{});
     }
+    if(!ownerCanInvite&&voiceDraft){q('#voiceJob').value=s.jobRole||'employee';q('#voiceSection').value=s.section||'kitchen'}
     q('#cn').onclick=close;
     q('#cp').onclick=()=>{const f=[0,1,2,3,4,5,6].find(i=>q(`[data-on="${i}"]`).checked);if(f===undefined)return toast(T.markOne);
       const K=['s','e','s2','e2'],V=K.map(k=>q(`[data-${k}="${f}"]`).value);
       for(let i=0;i<7;i++){if(q(`[data-on="${i}"]`).checked)K.forEach((k,j)=>q(`[data-${k}="${i}"]`).value=V[j])}};
-    const saveProfile=async(send=false)=>{const nm=q('#xn').value.trim();
+    const saveProfile=async(send=false)=>{if(MODE!=='admin'||access?.role!=='admin'||!filesReady)return;if(original&&JSON.stringify(st(original.id))!==JSON.stringify(original))return toast(vtr('الملف تغيّر، افتحه من جديد.','La fiche a changé ; rouvrez-la.','The profile changed; reopen it.','प्रोफ़ाइल बदल गई है; इसे फिर से खोलें।'));const nm=q('#xn').value.trim();
       if(!nm)return toast(T.needName);
       const sched={};for(let i=0;i<7;i++){if(q(`[data-on="${i}"]`).checked){const S=q(`[data-s="${i}"]`).value,E=q(`[data-e="${i}"]`).value,S2=q(`[data-s2="${i}"]`).value,E2=q(`[data-e2="${i}"]`).value;if(!S||!E||(!!S2!==!!E2))return toast(T.fillDay(T.wd[i]));const prev=s.sched?.[i]||{};sched[i]={s:S,e:E};if(prev.section)sched[i].section=prev.section;if(S2){Object.assign(sched[i],{s2:S2,e2:E2});if(prev.section2)sched[i].section2=prev.section2}}}
-      const staffId=n?uid():s.id;const next={...s,name:nm,sched,earlyCount:q('#xe').checked};
-      if(ownerCanInvite){next.jobRole=q('#xjob').value;next.section=q('#xsection').value;}
+      const staffId=n?uid():s.id;let next={...s,name:nm,sched,earlyCount:q('#xe').checked};
+      if(voiceDraft&&n&&staff.some(x=>voiceNormalize(x.name)===voiceNormalize(nm)))return toast(vtr('الاسم موجود؛ افتح ملفه.','Nom existant ; ouvrez sa fiche.','Name already exists; open that profile.','नाम मौजूद है; उसकी प्रोफ़ाइल खोलें।'));
+      if(ownerCanInvite){next.jobRole=q('#xjob').value;next.section=q('#xsection').value;}else if(voiceDraft){next.jobRole=q('#voiceJob').value;next.section=q('#voiceSection').value;}
+      if(voiceDraft&&!window.confirm(vtr('تأكيد حفظ ملف الموظف والجدول؟ لا تغيير للحضور الفعلي.','Confirmer la fiche et le planning ? Aucun changement du pointage réel.','Confirm profile and schedule? Actual clock records will not change.','प्रोफ़ाइल और समय की पुष्टि करें? वास्तविक उपस्थिति नहीं बदलेगी।')))return;
+      if(original)next=voiceScheduleVersion(original,next);
       if(!send){if(await save('staff',staffId,next)){toast(T.saved);close()}return}
       if(!INVITATIONS_READY||!ownerCanInvite||!inviteDB||auth?.currentUser?.uid!==OWNER)return;
       const p={name:nm,email:q('#xiemail').value,staffId,jobRole:next.jobRole,section:next.section,attendanceRole:q('#xattrole').value,stockRole:q('#xstockrole').value,restaurantId:q('#xrest').value,profile:next};
@@ -471,9 +617,14 @@ function editStaff(s){
           commit:async(v,u)=>{const b=inviteDB.batch();const {id,...safe}=v.profile;b.set(inviteDB.collection('dawam_staff').doc(v.staffId),{...safe,email:v.email,accountUid:u,accountStatus:'invited',inviteAttendanceRole:v.attendanceRole,inviteStockRole:v.stockRole,inviteRestaurantId:v.restaurantId});b.set(inviteDB.collection('dawam_access').doc(u),{role:v.attendanceRole,staffId:v.staffId});if(v.stockRole!=='none'){b.set(inviteDB.doc('mesAccess/'+u+'/restaurants/'+v.restaurantId),{role:v.stockRole,enabled:true,section:v.section});b.set(inviteDB.doc('restaurants/'+v.restaurantId+'/members/'+u),{name:v.name.slice(0,30),role:'staff',at:Date.now()});}await b.commit()}});
         toast(result.emailSent?tr('تم إرسال الدعوة','Invitation envoyée','Invitation sent'):tr('الحساب جاهز، لكن إرسال الدعوة لم يتأكد.','Compte créé, envoi non confirmé.','Account created, email delivery not confirmed.'));close();
       }catch(e){toast(tr('تعذر إنشاء الدعوة. راجع الحساب والصلاحيات.','Invitation impossible. Vérifiez le compte et les droits.','Invitation failed. Review account and access.'))}finally{if(q('#inviteSend'))q('#inviteSend').disabled=false;if(q('#ok'))q('#ok').disabled=false}
-    };q('#ok').onclick=()=>saveProfile(false);if(ownerCanInvite)q('#inviteSend').onclick=()=>saveProfile(true);
+    };q('#ok').onclick=()=>saveProfile(false);if(ownerCanInvite&&q('#inviteSend'))q('#inviteSend').onclick=()=>saveProfile(true);
+      if(ownerCanInvite&&q('#inviteResend'))q('#inviteResend').onclick=async()=>{if(!INVITATIONS_READY||!inviteDB||auth?.currentUser?.uid!==OWNER)return;const button=q('#inviteResend');if(button.disabled)return;button.disabled=true;try{const sent=await resendLinkedInvite({staffId:s.id,accountUid:s.accountUid,email:s.email},{ownerAuth:auth,readProfile:async id=>(await inviteDB.collection('dawam_staff').doc(id).get({source:'server'})).data(),ownsRestaurant:async(id,owner)=>(await inviteDB.collection('restaurants').doc(id).get({source:'server'})).data()?.ownerUid===owner,confirm:p=>window.confirm(vtr('إرسال رابط تعيين كلمة السر مجدداً لهذا البريد؟','Renvoyer le lien de mot de passe à cette adresse ?','Resend the password-setting link to this email?','इस ईमेल पर पासवर्ड लिंक दोबारा भेजें?')+'\n'+p.email)});if(sent)toast(vtr('تم طلب إرسال الرابط','Envoi demandé','Link send requested','लिंक भेजने का अनुरोध हुआ'))}catch(e){toast(vtr('تعذرت إعادة الإرسال','Renvoi impossible','Could not resend','दोबारा नहीं भेज सके'))}finally{button.disabled=false}};
   });
 }
+// Automatic shifts are derived from the recorded schedule starting date, not fabricated real punches.
+const rpt=(ar,fr,en,hi)=>({ar,fr,en,hi}[lang]||en);
+function automaticMonthRows(a,b,now=Date.now(),profiles=staff){const rows=[];for(const s of profiles){if(!scheduledOnly(s)||!Number.isFinite(s.scheduleStartedAt))continue;const start=Math.max(a.getTime(),s.scheduleStartedAt);for(let d=new Date(start);d.getTime()<b.getTime();d=plusDays(d,1)){for(const w of plannedSlots(s,d.getTime())){if(w.S<start||w.S>now||w.S>=b.getTime())continue;rows.push({id:s.id,name:s.name,section:w.sec,start:w.S,end:w.E,elapsed:Math.max(0,Math.min(w.E,now,b.getTime())-w.S),active:w.E>now});}}}return rows.sort((a,b)=>a.start-b.start||a.name.localeCompare(b.name));}
+function automaticMonthHTML(a,b){const rows=automaticMonthRows(a,b);const shown=mFilter?rows.filter(r=>r.id===mFilter):rows;const total=shown.reduce((x,r)=>x+r.elapsed,0);return `<section class="sec"><h2>${rpt('الورديات التلقائية حسب الجدول','Services automatiques selon planning','Automatic scheduled services','समय-सारणी के अनुसार स्वचालित शिफ्ट')}</h2><p class="muted">${rpt('من تاريخ بدء الجدول فقط، بدون توقيع أو إثبات حضور فعلي.','À compter de la date de début du planning, sans signature ni preuve de présence.','From the recorded schedule start date, without signature or actual attendance proof.','दर्ज समय-सारणी की शुरुआत से, बिना हस्ताक्षर या वास्तविक उपस्थिति के प्रमाण।')}</p><table class="stack"><thead><tr><th>${T.thStaff}</th><th>${T.date}</th><th>${T.thInOut}</th><th>${rpt('القسم','Section','Section','विभाग')}</th><th>${T.thTotal}</th></tr></thead><tbody>${shown.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(dateVal(r.start))}</td><td dir="ltr">${hm(r.start)} – ${r.active?T.stillIn:hm(r.end)}</td><td>${esc(sectionLabel(r.section))}</td><td>${dur(r.elapsed)}</td></tr>`).join('')||`<tr><td colspan="5">${T.noShifts}</td></tr>`}</tbody><tfoot><tr><td>${T.total}</td><td></td><td></td><td></td><td>${dur(total)}</td></tr></tfoot></table></section>`;}
 function monthView(){
   const a=monthStart(mOff),b=monthStart(mOff+1),list=range('',a.getTime(),b.getTime());
   const ids=[...new Set([...staff.map(s=>s.id),...list.map(s=>s.staffId)])];
@@ -488,11 +639,11 @@ function monthView(){
   <p class="muted">${T.forgot}</p>
   <table class="stack"><thead><tr><th>${T.thStaff}</th><th>${T.thDay}</th><th>${T.thInOut}</th><th class="n">${T.thCounted}</th><th>${T.thNotes}</th><th>${T.thSig}</th><th></th></tr></thead><tbody>
   ${shown.slice().reverse().map(sh=>{const c=calc(sh);return `<tr><td>${esc(nameOf(sh.staffId))}</td><td class="num">${T.days[new Date(sh.in).getDay()]} ${dm(sh.in)}</td><td class="num">${hm(sh.in)} – ${sh.out?hm(sh.out):T.stillIn}</td><td class="n num">${dur(c.reg)}${c.ot?` <span class="ot">+${dur(c.ot)}</span>`:''}</td><td>${c.late?`<span class="lt">${T.lateS(mins(c.late))}</span> `:''}${c.early?`<span class="lt">${T.earlyN(mins(c.early))}</span> `:''}${!c.sc?`<span class="muted">${T.outside}</span> `:''} ${longShift(sh)?'<span class="lt">'+ownWarning()+'</span> ':''}${sh.edited?`<span class="muted">${T.edited}</span>`:''}</td><td><div class="row" style="gap:4px">${okImg(sh.sigIn)?`<img class="sig" alt="${T.sigIn}" data-sig="${esc(sh.id)}" data-w="in">`:''}${okImg(sh.sigOut)?`<img class="sig" alt="${T.sigOut}" data-sig="${esc(sh.id)}" data-w="out">`:''}</div></td><td><button class="small" data-e="${esc(sh.id)}">${T.edit}</button></td></tr>`}).join('')||`<tr><td class="muted">${T.nothing}</td></tr>`}
-  </tbody></table></div>`;
+  </tbody></table></div>${automaticMonthHTML(a,b)}`;
 }
 function monthText(){
   const a=monthStart(mOff),b=monthStart(mOff+1),list=range('',a.getTime(),b.getTime());
-  return T.repHead(T.months[a.getMonth()],a.getFullYear())+'\n'+[...new Set([...staff.map(s=>s.id),...list.map(s=>s.staffId)])].map(id=>{const c=sum(list.filter(s=>s.staffId===id));return T.repLine(nameOf(id),dur(c.reg),dur(c.ot),dur(c.reg+c.ot))}).join('\n');
+  return T.repHead(T.months[a.getMonth()],a.getFullYear())+'\n'+[...new Set([...staff.map(s=>s.id),...list.map(s=>s.staffId)])].map(id=>{const c=sum(list.filter(s=>s.staffId===id));return T.repLine(nameOf(id),dur(c.reg),dur(c.ot),dur(c.reg+c.ot))}).join('\n')+'\n'+rpt('الورديات التلقائية حسب الجدول','Services automatiques selon planning','Automatic scheduled services','समय-सारणी के अनुसार स्वचालित शिफ्ट')+'\n'+automaticMonthRows(a,b).map(r=>r.name+' · '+dateVal(r.start)+' · '+hm(r.start)+'–'+(r.active?T.stillIn:hm(r.end))+' · '+sectionLabel(r.section)+' · '+dur(r.elapsed)).join('\n');
 }
 function editShift(sh){
   const n=!sh;sh=sh||{staffId:(staff[0]||{}).id,in:at(Date.now(),'10:00'),out:at(Date.now(),'14:00')};
@@ -533,19 +684,21 @@ function render(){
   $('#chip').textContent=T.here(staff.filter(s=>openOf(s.id)||(scheduledOnly(s)&&automaticState(s).active)).length);
   const v=$('#view');
   if(!access||!filesReady){v.innerHTML=loginView();return}
-  v.innerHTML=admin?adminView():meView();
+  v.innerHTML=greetingHTML()+(admin?adminView():meView());
 }
 $('#lang').value=langPref;
-$('#lang').onchange=e=>{langPref=e.target.value;try{localStorage.setItem('dawam-lang',langPref)}catch(x){}setLang();tick();note(noteKey);if(modOn())close();else render()};
+$('#lang').onchange=e=>{saveLanguageChoice(e.target.value);tick();note(noteKey);if(modOn())close();else render()};
 window.addEventListener('languagechange',()=>{if(langPref==='auto'){setLang();tick();note(noteKey);render()}});
 $('#view').addEventListener('click',e=>{
   const t=e.target.closest('button,img');if(!t)return;const d=t.dataset;
+  if(t.id==='dismissHindiGreeting'){dismissGreeting();render();return}
   if(t.id==='out'||t.id==='leaveAccount')signOutAccount()
   if(t.id==='changePassword')passwordDialog();
   if(t.id==='punch')punch();
   if(t.id==='alock')signOutAccount()
   if(d.at){aTab=d.at;render()}
   if(d.stab&&['pointage','history','account'].includes(d.stab)){staffTab=d.stab;render()}
+  if(t.id==='attendanceVoice')attendanceAssistant();
   if(t.id==='addS')editStaff(null);
   if(d.se)editStaff(st(d.se));
   if(d.sd){const s=st(d.sd);confirmBox(T.delStaff(s.name),()=>remove('staff',s.id))}
@@ -563,8 +716,9 @@ $('#view').addEventListener('change',e=>{if(e.target.id==='mf'){mFilter=e.target
   if(e.target.id==='bkUp'&&e.target.files[0]){const f=e.target.files[0];confirmBox(T.bkSure,()=>{f.text().then(async t=>{let o;try{o=JSON.parse(t);if(!o||!o.staff||!o.shifts)throw 0}catch(x){return toast(T.bkBad)}for(const v of Object.values(o.staff))if(!await save('staff',v.id,v))return;for(const v of Object.values(o.shifts))if(!await save('shifts',v.id,v))return;if(o.settings&&!await save('settings','main',o.settings))return;toast(T.bkOk)})})}});
 function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 function csvMonth(){const a=monthStart(mOff),b=monthStart(mOff+1),q=v=>'"'+String(v).replace(/"/g,'""')+'"';
-  const rows=[[T.thStaff,T.date,T.inL,T.sigOut,T.thReg,T.thOt,T.thLate,T.thEarly].map(q).join(',')];
-  range('',a.getTime(),b.getTime()).forEach(sh=>{const c=calc(sh);rows.push([nameOf(sh.staffId),dateVal(sh.in),hm(sh.in),sh.out?hm(sh.out):'',dur(c.reg),dur(c.ot),mins(c.late),mins(c.early)].map(q).join(','))});
+  const rows=[[T.thStaff,T.date,T.inL,T.sigOut,T.thReg,T.thOt,T.thLate,T.thEarly,rpt('النوع','Type','Type','प्रकार')].map(q).join(',')];
+  range('',a.getTime(),b.getTime()).forEach(sh=>{const c=calc(sh);rows.push([nameOf(sh.staffId),dateVal(sh.in),hm(sh.in),sh.out?hm(sh.out):'',dur(c.reg),dur(c.ot),mins(c.late),mins(c.early),rpt('حضور فعلي','Pointage réel','Actual clocked','वास्तविक उपस्थिति')].map(q).join(','))});
+  automaticMonthRows(a,b).forEach(r=>rows.push([r.name,dateVal(r.start),hm(r.start),r.active?'':hm(r.end),dur(r.elapsed),'','','',rpt('وردية مبرمجة (بدون توقيع)','Service planifié (sans signature)','Scheduled service (unsigned)','निर्धारित शिफ्ट (बिना हस्ताक्षर)')].map(q).join(',')));
   return '\ufeff'+rows.join('\n')}
 $('#view').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -593,7 +747,7 @@ render();
     try{localStorage.removeItem('dawam-adm')}catch(e){}
     auth.onAuthStateChanged(async u=>{
       const g=++generation;if(stopping){stopping();stopping=null}
-      access=null;filesReady=false;ready=false;staff=[];shifts=[];auditRows=[];settings={};me=null;staffTab='pointage';adminOk=false;store=null;authReady=true;authMessage='';
+      setLanguageIdentity(null,null);access=null;filesReady=false;ready=false;staff=[];shifts=[];auditRows=[];settings={};me=null;staffTab='pointage';adminOk=false;store=null;authReady=true;authMessage='';
       if(modOn())close();else render();
       if(!u||u.isAnonymous)return;
       try{
@@ -601,9 +755,9 @@ render();
         const snap=await ref.get({source:'server'});if(g!==generation)return;
         const role=snap.data();
         if(!role||!['admin','staff'].includes(role.role)||(MODE==='admin'&&role.role!=='admin')||(MODE==='staff'&&(typeof role.staffId!=='string'||!role.staffId)))throw Error('not assigned');
-        access=role;me=MODE==='staff'?role.staffId:null;
+        setLanguageIdentity(u.uid,role);access=role;me=MODE==='staff'?role.staffId:null;
         store=dbStore(fs,role.role,role.staffId,u.uid,g);
-        stopping=store.start((a,b,c)=>{staff=a;shifts=b;settings=c||{};ready=true;adminOk=MODE==='admin';if(!modOn())render()});
+        stopping=store.start((a,b,c)=>{staff=a;shifts=b;settings=c||{};const ownProfile=staff.find(x=>x.id===role.staffId);if(ownProfile)setLanguageIdentity(u.uid,ownProfile);ready=true;adminOk=MODE==='admin';if(!modOn())render()});
         syncUI();render()
       }catch(e){if(g!==generation)return;authMessage=tr('الحساب غير مفعل لهذه الواجهة أو لا يوجد اتصال. راجع الإدارة.','Compte non autorisé pour cette interface ou hors ligne. Contactez la direction.','Account not assigned to this interface or offline. Contact management.');render()}
     });

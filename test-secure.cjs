@@ -1,10 +1,10 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 const script=fs.readFileSync('app.js','utf8');
 const wait=()=>new Promise(r=>setImmediate(r));
-function create(mode,role,locale='en',pref='en',profile={}){
+function create(mode,role,locale='en',pref='en',profile={},shared=new Map([['dawam-lang',pref]]),testUid='test-user'){
  const elements=new Map(),queries=[],events={};
  const el=id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',style:{},value:'',classList:{add(){},remove(){},contains(){return false}},addEventListener(k,f){events[id+':'+k]=f},querySelector(){return el('dummy')},querySelectorAll(){return[]},appendChild(){}});return elements.get(id)};
- let listener; const calls=[]; const user={uid:'test-user',email:'test@example.test',isAnonymous:false,async reauthenticateWithCredential(credential){calls.push(['reauth',credential]);if(credential.password!=='correct-test')throw Object.assign(Error('wrong'),{code:'auth/wrong-password'})},async updatePassword(p){calls.push(['update',p])}};
+ let listener; const calls=[]; const user={uid:testUid,email:'test@example.test',isAnonymous:false,async reauthenticateWithCredential(credential){calls.push(['reauth',credential]);if(credential.password!=='correct-test')throw Object.assign(Error('wrong'),{code:'auth/wrong-password'})},async updatePassword(p){calls.push(['update',p])}};
  const auth={currentUser:user,setPersistence:async()=>{},onAuthStateChanged(f){listener=f;f(user)},async signOut(){auth.currentUser=null;await listener(null)}};
  const authfn=()=>auth;authfn.Auth={Persistence:{LOCAL:'local'}};authfn.EmailAuthProvider={credential:(email,password)=>({email,password})};
  const own={name:'Employee Test',code:'1234',earlyCount:true,sched:{},...profile},other={name:'Other Test'};
@@ -14,7 +14,7 @@ function create(mode,role,locale='en',pref='en',profile={}){
  doc(id){return {async get(){return doc(id,role)},onSnapshot(o,f){queries.push([path,'doc',id]);queueMicrotask(()=>f(doc(id,path==='dawam_staff'?own:{otMin:15})));return()=>{} }}},
  onSnapshot(o,f){queries.push([path,'list',filter]);queueMicrotask(()=>f({metadata:{fromCache:false,hasPendingWrites:false},docs:path==='dawam_staff'?[doc('own',own),doc('other',other)]:[doc('shift',{staffId:'own',in:Date.now()-13*3600000,out:null})]}));return()=>{}}
  }}};
- const c={console,Date,Math,URL,JSON,Promise,queueMicrotask,setTimeout:()=>0,clearTimeout(){},setInterval(){},navigator:{onLine:true,language:locale},document:{querySelector:el,getElementById:el,documentElement:{},createElement:()=>el('new'),addEventListener(){}},location:{href:'https://example.test/',protocol:'https:'},localStorage:{getItem(){return pref},removeItem(){},setItem(){}},MutationObserver:class{observe(){}},firebase:{initializeApp(){return this},auth:authfn,firestore:()=>db},window:null};
+ const c={console,Date,Math,URL,JSON,Promise,queueMicrotask,setTimeout:()=>0,clearTimeout(){},setInterval(){},navigator:{onLine:true,language:locale},document:{querySelector:el,getElementById:el,documentElement:{},createElement:()=>el('new'),addEventListener(){}},location:{href:'https://example.test/',protocol:'https:'},localStorage:{getItem(k){return shared.get(k)??null},removeItem(k){shared.delete(k)},setItem(k,v){shared.set(k,String(v))}},MutationObserver:class{observe(){}},firebase:{initializeApp(){return this},auth:authfn,firestore:()=>db},window:null};
  c.window=c;c.APP_MODE=mode;c.FIREBASE_CONFIG={apiKey:'mock'};c.addEventListener=()=>{};
  vm.createContext(c);vm.runInContext(script.replace(/\n}\s*$/, '\nwindow.__test={changeOwnPassword, setView, getAuth:()=>auth,plannedSlots,plannedDuration,staffMeta,scheduledOnly,weekNeed};\n}'),c);return{el,queries,auth,events,c,calls}
 }
@@ -45,5 +45,17 @@ function create(mode,role,locale='en',pref='en',profile={}){
  const planned=create('admin',{role:'admin',staffId:'own'},'en','en',plan);await wait();await wait();
  assert(planned.el('#view').innerHTML.includes('Planned shifts'));assert(planned.el('#view').innerHTML.includes('Actual clocked hours'));
  console.log('PASS employee planned mode, 42 hours per week, no clock-in signature or fabricated attendance');
+ const cache=new Map([['dawam-lang','ar']]);
+ const hindi={name:'Imad Test',preferredLanguage:'hi',welcomeGreeting:true,attendanceMode:'scheduled',sched:{}};
+ const h=create('staff',{role:'staff',staffId:'own'},'fr','ar',hindi,cache,'imad');await wait();await wait();
+ assert.equal(h.c.document.documentElement.lang,'hi');assert(h.el('#view').innerHTML.includes('नमस्ते! 😜'));assert(h.el('#view').innerHTML.includes('Imad Test'));assert(h.el('#view').innerHTML.includes('निर्धारित शिफ़्ट'));
+ h.events['#view:click']({target:{closest:()=>({id:'dismissHindiGreeting',dataset:{}})}});assert(!h.el('#view').innerHTML.includes('नमस्ते! 😜'));
+ h.el('#lang').onchange({target:{value:'fr'}});assert.equal(h.c.document.documentElement.lang,'fr');
+ assert.equal(cache.get('restaurant-ui-language:imad'),'fr');assert.equal(cache.get('dawam-lang'),'ar');
+ await h.auth.signOut();
+ const other=create('staff',{role:'staff',staffId:'own'},'en','ar',{},cache,'other');await wait();await wait();assert.equal(other.c.document.documentElement.lang,'ar');assert(!other.el('#view').innerHTML.includes('😜'));
+ const h2=create('staff',{role:'staff',staffId:'own'},'en','ar',hindi,cache,'imad');await wait();await wait();assert.equal(h2.c.document.documentElement.lang,'fr');assert(!h2.el('#view').innerHTML.includes('😜'));
+ const adhi=create('admin',{role:'admin',staffId:'own'},'en','auto',hindi,new Map(),'imad-admin');await wait();await wait();assert.equal(adhi.c.document.documentElement.lang,'hi');assert(adhi.el('#view').innerHTML.includes('अवलोकन'));
+ console.log('PASS Hindi default, greeting once, manual override survives reload, unrelated user unchanged, Hindi admin screen');
  console.log('PASS password mismatch, incorrect current, secure reauthentication, update, auto language and clean admin settings');
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -96,6 +96,79 @@ service cloud.firestore {
                     && num(d().left, 100000) && num(d().need, 100000);
         allow delete: if canManage(rid);
       }
+      // Immutable operational log: only the authenticated actor can append.
+      match /events/{id} {
+        function namedActor() {
+          return (uid() == 'xnl83YeP9HS5wmDvIJmbOfgjOr92' && d().actorName == 'Zain')
+            || (uid() != 'xnl83YeP9HS5wmDvIJmbOfgjOr92'
+              && ((exists(/databases/$(database)/documents/restaurants/$(rid)/members/$(uid()))
+                && d().actorName == get(/databases/$(database)/documents/restaurants/$(rid)/members/$(uid())).data.name)
+              || (!exists(/databases/$(database)/documents/restaurants/$(rid)/members/$(uid()))
+                && isOwner(rid) && d().actorName == 'Owner')));
+        }
+        function stockPath() { return /databases/$(database)/documents/restaurants/$(rid)/stock/$(d().entityId); }
+        function prepPath() { return /databases/$(database)/documents/restaurants/$(rid)/prep/$(d().entityId); }
+        function hasStockBefore() { return exists(stockPath()); }
+        function stockBefore() { return get(stockPath()).data; }
+        function stockAfter() { return getAfter(stockPath()).data; }
+        function hasStockAfter() { return existsAfter(stockPath()); }
+        function stockPriorMatches() {
+          return hasStockBefore() ? stockBefore().qty == d().previousQty : d().previousQty == 0;
+        }
+        function stockLabelMatches() {
+          let path = /databases/$(database)/documents/restaurants/$(rid)/catalog/$(d().entityId);
+          return exists(path) && get(path).data.name == d().itemName
+             && get(path).data.section == d().section && get(path).data.unit == d().unit;
+        }
+        function stockTransitionMatches() {
+          return stockLabelMatches() && stockPriorMatches() && (
+            (d().action == 'requested' && d().previousQty == 0 && d().qty > 0
+              && hasStockAfter() && stockAfter().status == 'requested' && stockAfter().qty == d().qty && stockAfter().by == uid())
+            || (d().action == 'qty_changed' && hasStockBefore() && stockBefore().status == 'requested'
+              && d().qty != d().previousQty
+              && ((d().qty == 0 && !hasStockAfter()) || (hasStockAfter() && stockAfter().status == 'requested'
+                && stockAfter().qty == d().qty && stockAfter().by == uid())))
+            || (d().action == 'ordered' && hasStockBefore() && stockBefore().status == 'requested'
+              && hasStockAfter() && stockAfter().status == 'ordered' && d().qty == d().previousQty && stockAfter().qty == d().qty)
+            || (d().action == 'received' && hasStockBefore() && stockBefore().status == 'ordered'
+              && !hasStockAfter() && d().qty == d().previousQty)
+            || (d().action == 'unavailable' && hasStockBefore() && !hasStockAfter()
+              && d().qty == d().previousQty && d().reason.size() > 0));
+        }
+        function prepTransitionMatches() {
+          return d().qty == 0 && d().previousQty == 0 && d().unit == '' &&
+            ((d().action == 'prep_created' && !exists(prepPath()) && existsAfter(prepPath())
+              && getAfter(prepPath()).data.text == d().itemName && getAfter(prepPath()).data.section == d().section
+              && getAfter(prepPath()).data.by == uid() && getAfter(prepPath()).data.done == false)
+            || (d().action in ['prep_completed','prep_reopened'] && exists(prepPath()) && existsAfter(prepPath())
+              && get(prepPath()).data.text == d().itemName && get(prepPath()).data.section == d().section
+              && get(prepPath()).data.done != getAfter(prepPath()).data.done
+              && ((d().action == 'prep_completed' && getAfter(prepPath()).data.done == true
+               && getAfter(prepPath()).data.doneBy == uid())
+               || (d().action == 'prep_reopened' && getAfter(prepPath()).data.done == false)))
+            || (d().action == 'prep_cancelled' && exists(prepPath()) && !existsAfter(prepPath())
+              && get(prepPath()).data.text == d().itemName && get(prepPath()).data.section == d().section
+              && get(prepPath()).data.done == false));
+        }
+        function correctionMatches() {
+          return isOwner(rid) && d().reason.size() > 0
+            && exists(/databases/$(database)/documents/restaurants/$(rid)/events/$(d().entityId))
+            && get(/databases/$(database)/documents/restaurants/$(rid)/events/$(d().entityId)).data.action != 'correction';
+        }
+        allow read: if canManage(rid);
+        allow create: if isMember(rid) && d().keys().hasAll(['action','actorUid','actorName','entityId','itemName','section','unit','qty','previousQty','reason','occurredAt'])
+          && d().keys().hasOnly(['action','actorUid','actorName','entityId','itemName','section','unit','qty','previousQty','reason','occurredAt'])
+          && d().actorUid == uid() && namedActor() && d().occurredAt == request.time
+          && str(d().entityId,150) && d().entityId.size() > 0 && str(d().itemName,200) && d().itemName.size() > 0
+          && sec(d().section) && str(d().unit,20) && num(d().qty,100000) && num(d().previousQty,100000) && str(d().reason,200)
+          && ((d().action in ['requested','qty_changed','prep_created','prep_completed','prep_reopened'])
+            || (canManage(rid) && d().action in ['ordered','received','unavailable','prep_cancelled'])
+            || (isOwner(rid) && d().action == 'correction'))
+          && ((d().action in ['requested','qty_changed','ordered','received','unavailable'] && stockTransitionMatches())
+            || (d().action in ['prep_created','prep_completed','prep_reopened','prep_cancelled'] && prepTransitionMatches())
+            || (d().action == 'correction' && correctionMatches()));
+        allow update, delete: if false;
+      }
       match /history/{id} {
         allow read, delete: if canManage(rid);
         allow create: if canManage(rid) && num(d().qty, 100000) && str(d().date, 10) && str(d().month, 7);
