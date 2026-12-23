@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إدارة الدوام</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#d9481f">
+<meta name="theme-color" content="#143d3b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة الدوام">
@@ -13,13 +13,13 @@
 <link rel="icon" href="icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../app.css?v=20261209d">
+<link rel="stylesheet" href="../app.css?v=20261223-design">
 </head>
-<body>
+<body class="admin-shell">
 
 <header class="top band">
   <div class="wrap">
-    <div><h1 id="mode"></h1><div class="big num" id="clock">--:--</div><div class="date" id="today"></div></div>
+    <div class="brand"><img class="brand-icon" src="icon-192.png" alt=""><div><h1 id="mode"></h1><span class="brand-sub">Café Racines</span></div></div><div class="header-clock"><div class="big num" id="clock">--:--</div><div class="date" id="today"></div></div>
     <div class="chip" id="chip"></div>
   </div>
 </header>
@@ -32,10 +32,10 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script>window.APP_MODE='admin';window.SW_PATH='../sw.js';window.SW_SCOPE='../';</script>
-<script src="../config.js?v=20261209d"></script>
+<script src="../config.js?v=20261223-design"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="../app.js?v=20261209d"></script>
+<script src="../app.js?v=20261223-design"></script>
 </body>
 </html>
