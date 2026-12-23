@@ -223,11 +223,17 @@ form.edit{border-color:var(--acc)}
 <div hidden>
 </div>
 
+<script id="startup-sdk-watchdog">
+/* This watchdog loads before remote SDKs; no account or app storage is changed. */
+(function(){var t=setTimeout(function(){if(window.__startupAppRunning)return;var locale=(document.documentElement.lang||navigator.language||'en').slice(0,2);var labels={ar:['الاتصال متأخر. تحقق من الإنترنت أو حاول مجدداً.','إعادة المحاولة'],fr:['Connexion lente. Vérifiez Internet ou réessayez.','Réessayer'],en:['Connection is taking too long. Check your internet or retry.','Retry'],hi:['कनेक्शन में समय लग रहा है। इंटरनेट जाँचें या फिर कोशिश करें।','फिर कोशिश करें']};var l=labels[locale]||labels.en;var box=document.createElement('section'),message=document.createElement('p'),retry=document.createElement('button');box.id='startup-sdk-retry';box.style.cssText='max-width:480px;margin:12px auto;padding:16px;border:1px solid #91b8b6;border-radius:12px;background:white;color:#163f40;text-align:center';message.textContent=l[0];retry.textContent=l[1];retry.type='button';retry.style.cssText='min-height:44px;background:#075e61;color:white;border:0;border-radius:12px;padding:8px 18px;font:inherit';retry.onclick=function(){location.reload()};box.append(message,retry);document.body.prepend(box)},12000);window.__markStartupRunning=function(){clearTimeout(t);window.__startupAppRunning=true;var box=document.getElementById('startup-sdk-retry');if(box)box.remove()}})();
+</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="../orders-config.js?v=5"></script>
+<script src="../incident-reporter.js?v=1"></script>
 <script src="../stock-events.js?v=1"></script>
+<script src="../legacy-migration.js?v=1"></script>
 <script type="module" src="../orders-ai.js?v=5"></script>
 <script>
 {
@@ -281,6 +287,10 @@ const un=it=>UNITS[it.unit]?UNITS[it.unit][lang]:(it.unit||'');
 const needsTr=it=>!it.names||Object.keys(LANGS).some(l=>!it.names[l]);
 function applyLang(){const w=$('wrap');w.dir=lang==='ar'?'rtl':'ltr';w.lang=lang;document.documentElement.lang=lang;document.documentElement.dir=w.dir}
 
+// Startup timeouts do not cancel Firebase Auth, sign out, clear caches, or write data.
+function startupWithin(promise,ms=10000){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('startup-timeout')),ms)})]).finally(()=>clearTimeout(timer))}
+function waitFirstAuth(auth,ms=10000){let unsub=null;const result=new Promise((resolve,reject)=>{unsub=auth.onAuthStateChanged(resolve,reject)});return startupWithin(result,ms).finally(()=>{if(unsub)unsub()})}
+
 let st={chat:[],chatBusy:false,chatText:'',stage:'loading',auth:{mode:'login',email:'',err:''},rmode:'day',rday:'',rmonth:'',rdata:null,pick:null,fsize:ls.get('inv-fsize','1.25'),printerIp:ls.get('inv-printer',''),editId:null,view:'orders',psec:null,sumOpen:false,afreq:'daily',paper:ls.get('inv-paper','80'),role:null,sec:ls.get('inv-sec','kitchen'),freq:'daily',tab:'alerts',entry:'',err:'',setup:{a:'',s:''},busy:false,lastUnit:'kg'};
 let rid=null,rest=null,members={},suppliers={};const R=()=>db.collection('restaurants').doc(rid);
 const ledgerCtx=()=>({db,rid,uid:me,members,rest});
@@ -320,7 +330,7 @@ function toast(t){const el=$('toast');el.textContent=t;el.hidden=false;clearTime
 
 const L={load(){const d=ls.get('inv-local2',{});cat=d.cat||[];stock=d.stock||{};codes=d.codes||null},save(){ls.set('inv-local2',{cat,stock,codes})}};
 async function write(colName,id,body){
-  if(db){try{await R().collection(colName).doc(id).set(body);return true}catch(e){toast(e&&e.code==='invalid_argument'?T('noPerm'):T('notSaved'));return false}}
+  if(db){try{await R().collection(colName).doc(id).set(body);return true}catch(e){window.ProjectSupport?.auto('write_failed',e);toast(e&&e.code==='invalid_argument'?T('noPerm'):T('notSaved'));return false}}
   if(colName==='catalog'){const i=cat.findIndex(x=>x.id===id);if(i<0)cat.push({id,...body});else cat[i]={id,...body}}else if(colName==='stock')stock[id]=body;else codes=body;L.save();render();return true;
 }
 async function delStock(id){if(db){try{await R().collection('stock').doc(id).delete()}catch(e){toast(T('notSaved'))}}else{delete stock[id];L.save();render()}}
@@ -356,10 +366,11 @@ const newReqs=()=>cat.filter(i=>Q(i.id)>0&&S(i.id).status!=='ordered');
 
 function langSel(){return `<select id="langSel" aria-label="${T('language')}">${[['auto',lang==='hi'?'स्वचालित':'Auto'],...Object.entries(greetingEligible?UI_LANGS:LANGS)].map(([k,v])=>`<option value="${k}"${(langPref||'auto')===k?' selected':''}>${v}</option>`).join('')}</select>`}
 function render(){
+  window.ProjectSupport?.refresh();
   const a=document.activeElement,keep=a&&a.matches&&a.matches('input[data-q]')?a.closest('[data-id]')?.dataset.id:null;
   applyLang();
   document.body.classList.toggle('bar',st.sec==='bar');
-  if(!ready){app.innerHTML=`<div class="lock"><h1>${T(APP_ROLE==='admin'?'appA':'appS')}</h1><p>${T('connecting')}</p></div>`;return}
+  if(!ready){app.innerHTML=stageHTML();return}
   if(st.stage){app.innerHTML=stageHTML();return}
   if(!st.role){app.innerHTML=stageHTML();return}
   app.innerHTML=greetingHTML()+(st.role==='admin'?adminHTML():staffHTML())+(st.sumOpen?summaryHTML():'')+(st.pick?pickHTML():'');
@@ -746,7 +757,7 @@ let adminSubscriptions=[];let loginEpoch=0;
 function clearAdmin(){st.chat=[];st.chatText='';st.chatBusy=false;st.chatListen=false;st.voiceSpoken=false;if(chatRec){const rec=chatRec;chatRec=null;try{rec.abort()}catch(e){}}if(window.speechSynthesis)window.speechSynthesis.cancel();adminSubscriptions.splice(0).forEach(stop=>stop());rest=null;rid=null;members={};suppliers={};cat=[];sands={};reports=[];preps=[];stock={};loaded=false;tickets=[];selectedItems.clear();insightRows=null;insightScope='';st.role=null;}
 function startListeners(){
   const epoch=loginEpoch, scope=rid;
-  const listen=(ref,fn,err)=>{const unsub=ref.onSnapshot(s=>{if(epoch===loginEpoch&&scope===rid)fn(s)},e=>{if(epoch!==loginEpoch||scope!==rid)return;if(e.code==='permission-denied'){clearAdmin();st.stage='auth';st.auth.err=T('authErr');render()}else err&&err(e)});adminSubscriptions.push(unsub)};
+  const listen=(ref,fn,err)=>{const unsub=ref.onSnapshot(s=>{if(epoch===loginEpoch&&scope===rid)fn(s)},e=>{if(epoch!==loginEpoch||scope!==rid)return;window.ProjectSupport?.auto('sync_failed',e);if(e.code==='permission-denied'){clearAdmin();st.stage='auth';st.auth.err=T('authErr');render()}else err&&err(e)});adminSubscriptions.push(unsub)};
   listen(R(),d=>{rest=d.exists?{id:d.id,...d.data()}:null;render()},()=>{});
   listen(db.collection('support').where('ownerUid','==',me),s=>{tickets=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
   listen(R().collection('suppliers'),s=>{suppliers={};for(const d of s.docs)suppliers[d.id]=d.data();render()},()=>{});
@@ -764,9 +775,12 @@ function startListeners(){
   },()=>toast(T('lost')));
 }
 const stageWrap=(title,inner)=>`<div class="lock"><h1>${esc(title)}</h1>${inner}<p style="margin-top:20px">${langSel()}</p></div>`;
+function retryLabel(){return VA('إعادة المحاولة','Réessayer','Retry','फिर कोशिश करें')}
+function startupProblem(){return VA('تعذر تأكيد الاتصال. تحقق من الإنترنت وأعد المحاولة.','Connexion non confirmée. Vérifiez Internet puis réessayez.','Connection unconfirmed. Check your internet and retry.','कनेक्शन की पुष्टि नहीं हुई। इंटरनेट जाँचें और फिर कोशिश करें।')}
 function stageHTML(){
   const A=st.auth;
-  if(st.stage==='loading')return stageWrap(T('appA'),`<p>${T('connecting')}</p>`);
+  if(st.stage==='retry')return stageWrap(T('appA'),`<p role="status">${startupProblem()}</p><button class="btn" data-act="startupRetry">${retryLabel()}</button>`);
+  if(st.stage==='loading')return stageWrap(T('appA'),`<p role="status">${T('connecting')}</p><button class="btn g" data-act="startupRetry">${retryLabel()}</button>`);
   if(st.stage==='auth')return stageWrap(T('appA'),`<p style="font-weight:700;color:var(--acc);margin:-6px 0 12px">${T('admin')}</p><p>${T('authNote')}</p><form id="authForm" class="codes" autocomplete="on">
     <label>${T('email')}<input id="au-email" type="email" dir="ltr" autocomplete="username" required value="${esc(A.email)}"></label>
     <label>${T('password')}<input id="au-pw" type="password" dir="ltr" autocomplete="${A.mode==='signup'?'new-password':'current-password'}" minlength="6" required placeholder="${T('pw6')}"></label>
@@ -777,17 +791,17 @@ function stageHTML(){
     <label>${T('restName')}<input id="cr-name" required maxlength="60"></label>
     
     <div class="err">${esc(st.auth.err)}</div><button class="btn" type="submit">${T('createB')}</button></form><p><button class="link" data-act="logout">${T('signOut')}</button></p>`);
-  return stageWrap(T('appA'),`<p>${T('connecting')}</p>`);
+  return stageWrap(T('appA'),`<p role="status">${T('connecting')}</p><button class="btn g" data-act="startupRetry">${retryLabel()}</button>`);
 }
 let delegatedRole=null;
 async function afterLogin(u){const epoch=++loginEpoch;clearAdmin();me=u.uid;setLanguageIdentity(u.uid,null);delegatedRole=null;st.stage='loading';render();
-  try{const q=await db.collection('restaurants').where('ownerUid','==',u.uid).get();
+  try{const q=await startupWithin(db.collection('restaurants').where('ownerUid','==',u.uid).get({source:'server'}));
     if(epoch!==loginEpoch)return;if(q.empty){
-      let access=null;try{const a=await db.collection('mesAccess').doc(u.uid).collection('restaurants').get({source:'server'});access=a.docs.find(d=>d.data().enabled===true&&d.data().role==='manager');if(!access&&a.docs.some(d=>d.data().enabled===true)){st.stage='staffOnly';render();return}}catch(e){}
-      if(epoch!==loginEpoch)return;if(access){delegatedRole=access.data();const profile=await linkedLanguageProfile(u.uid);if(epoch!==loginEpoch)return;setLanguageIdentity(u.uid,profile||delegatedRole);openRestaurant(access.id);return}
+      let access=null;const a=await startupWithin(db.collection('mesAccess').doc(u.uid).collection('restaurants').get({source:'server'}));access=a.docs.find(d=>d.data().enabled===true&&d.data().role==='manager');if(!access&&a.docs.some(d=>d.data().enabled===true)){st.stage='staffOnly';render();return}
+      if(epoch!==loginEpoch)return;if(access){delegatedRole=access.data();const profile=await startupWithin(linkedLanguageProfile(u.uid),3000).catch(()=>null);if(epoch!==loginEpoch)return;setLanguageIdentity(u.uid,profile||delegatedRole);openRestaurant(access.id);return}
       st.stage='create';render();return}
-    const pick=ls.get('pro-rid',null);const d=q.docs.find(x=>x.id===pick)||q.docs[0];const profile=await linkedLanguageProfile(u.uid);if(epoch!==loginEpoch)return;setLanguageIdentity(u.uid,profile);openRestaurant(d.id)}
-  catch(e){st.auth.err=T('authErr')+(e.code||e.message||'');st.stage='auth';render()}}
+    const pick=ls.get('pro-rid',null);const d=q.docs.find(x=>x.id===pick)||q.docs[0];const profile=await startupWithin(linkedLanguageProfile(u.uid),3000).catch(()=>null);if(epoch!==loginEpoch)return;setLanguageIdentity(u.uid,profile);openRestaurant(d.id)}
+  catch(e){if(epoch!==loginEpoch)return;st.stage='retry';render()}}
 function openRestaurant(id){rid=id;st.tab=new URLSearchParams(location.search).get('tab')==='order'?'order':'alerts';selectedItems.clear();insightRows=null;insightScope='';ls.set('pro-rid',id);st.stage=null;st.role='admin';startListeners();render();loadInsights();if(MES_PUSH_VAPID_KEY&&'Notification' in window&&Notification.permission==='granted')registerPush().catch(()=>{})}
 async function createRestaurant(name){
   let code=genCode();for(let i=0;i<5;i++){const j=await db.collection('joinCodes').doc(code).get();if(!j.exists)break;code=genCode()}
@@ -797,8 +811,38 @@ async function createRestaurant(name){
   openRestaurant(ref.id)}
 async function newJoinCode(){if(!rest||rest.ownerUid!==me)return;const old=rest&&rest.joinCode;const code=genCode();
   await db.collection('joinCodes').doc(code).set({rid,owner:me});await R().update({joinCode:code});if(old)db.collection('joinCodes').doc(old).delete().catch(()=>{});toast(T('saved'))}
+const migrationCtx=()=>({db,rid,uid:me,rest});
+let migrationPreview=null,migrationBusy=false,migrationOutcome=null;
+const M=(ar,fr,en)=>trUI(ar,fr,en);
+function migrationHTML(){
+ if(!window.LegacyMigration?.allowed(migrationCtx()))return '';
+ const p=migrationPreview?.plan;
+ const text={create:M('إضافة جديدة','Nouvel ajout','Create'),match:M('مطابق؛ لن يتكرر','Identique ; aucun doublon','Matched; no duplicate'),conflict:M('تعارض؛ لا تعديل تلقائي','Conflit ; aucun changement automatique','Conflict; no automatic change'),link:M('ربط مورّد ناقص فقط','Lien fournisseur manquant uniquement','Fill missing supplier only'),previously_imported:M('سبق نقله','Déjà importé','Already imported')};
+ const counts=p?Object.fromEntries(['catalog','stock','prep','history','suppliers'].map(k=>[k,p.rows.filter(r=>r.kind===k&&r.action==='create').length])):{};
+ return `<section class="codes" style="margin:15px 0"><h2>${M('استعادة بيانات كافيه راسين القديمة','Récupération des anciennes données Café Racines','Recover legacy Café Racines data')}</h2>
+ <p class="note">${M('معاينة فقط أولاً؛ لا حذف من المصدر، ولا استبدال أي طلب موجود. سجلات التاريخ القديمة لا تثبت الفاعل أو الاستلام.','Aperçu d’abord ; aucune suppression à la source ni remplacement d’une demande existante. L’historique ancien ne confirme ni l’auteur ni la réception.','Preview first; nothing is deleted at source, and no existing order is replaced. Legacy history does not prove actor or receipt.')}</p>
+ <button class="btn g" data-act="legacyPreview"${migrationBusy?' disabled':''}>${M('معاينة البيانات القديمة','Prévisualiser','Preview legacy data')}</button>
+ ${migrationOutcome?`<p class="note">${esc(migrationOutcome)}</p>`:''}
+ ${p?`<p class="note">${M('إضافات جديدة','Nouveaux ajouts','New additions')}: ${esc(JSON.stringify(counts))}</p>
+ <p><b>${M('الطلبات الحالية','Demandes actuelles','Active requests')}</b></p>
+ ${p.rows.filter(r=>r.kind==='stock').map(r=>`<div class="al"><div><b>${esc(r.name)}</b><div class="meta">${esc(r.frequency||'')} · ${esc(r.section||'')} · ${esc(r.source?.qty??'')} ${esc(r.unit||'')} · ${esc(r.source?.status||'')} · ${r.source?.at?esc(new Date(r.source.at).toLocaleString(lang)) : ''}</div><div class="meta">${esc(text[r.action]||r.action)}${r.dest?' · '+esc(M('الحالي','Actuel','Current'))+': '+esc(r.dest.qty)+' '+esc(r.dest.status||''):''}</div>${r.action==='conflict'?'<p class="note">'+M('الكمية الحالية ستبقى كما هي.','La quantité actuelle sera conservée.','Current quantity will be preserved.')+'</p>':''}</div></div>`).join('')}
+ <details><summary>${M('تفاصيل الأصناف والموردين والتجهيزات والتاريخ','Détails articles, fournisseurs, préparations et historique','Catalog, suppliers, preparations, history details')}</summary>${p.rows.filter(r=>r.kind!=='stock').map(r=>`<div class="al"><span>${esc(r.name||r.body?.name||r.id)} · ${esc(r.kind)}</span><span>${esc(text[r.action]||r.action)}</span></div>`).join('')}</details>
+ ${p.issues.length?`<details open><summary>${M('عناصر تحتاج مراجعة ولن تُعدّل','Éléments à vérifier, non modifiés','Items requiring review; left unchanged')} (${p.issues.length})</summary>${p.issues.map(r=>`<p class="note">${esc(r.name||r.id)}: ${esc(r.reason)}</p>`).join('')}</details>`:''}
+ <button class="btn" data-act="legacyApply"${migrationBusy?' disabled':''}>${M('اعتماد المعاينة ونقل البيانات','Confirmer et importer','Confirm preview and import')}</button>`:''}</section>`;
+}
+async function migrationAction(which){
+ if(migrationBusy||!window.LegacyMigration?.allowed(migrationCtx()))return;
+ const c=migrationCtx();migrationBusy=true;
+ try{
+  if(which==='legacyPreview'){migrationPreview=null;migrationOutcome=null;render();migrationPreview=await LegacyMigration.scan(c);}
+  else if(migrationPreview){if(!window.confirm(M('نقل العناصر المعروضة؟ المصدر والطلبات المتعارضة تبقى كما هي.','Importer les éléments affichés ? La source et les demandes en conflit restent intactes.','Import the displayed items? Source and conflicting requests remain intact.')))return;
+   const report=await LegacyMigration.apply(c,migrationPreview);migrationOutcome=M('اكتمل النقل','Import terminé','Import complete')+' · '+JSON.stringify(report);migrationPreview=null;
+  }
+ }catch(e){migrationOutcome=M('توقف النقل بأمان. اعمل معاينة جديدة للتحقق من العناصر التي تم نقلها.','Import arrêté en sécurité. Relancez l’aperçu pour vérifier les éléments transférés.','Import stopped safely. Preview again to verify completed items.');migrationPreview=null}
+ finally{migrationBusy=false;render()}
+}
 function accountHTML(){if(delegatedRole||(rest&&rest.ownerUid!==me))return notificationSettingsHTML()+mailboxHTML()+supplierFormHTML()+`<p class="note">${trUI('إدارة المخزون داخل المطعم فقط. إعدادات الملكية والصلاحيات لدى زين.','Gestion des stocks uniquement ; propriété et droits réservés au propriétaire.','Restaurant operations only; ownership and access remain with the owner.')}</p>`;const ms=Object.entries(members);const url=location.href.replace(/pro-admin\/.*$/,'pro-staff/');
-  return notificationSettingsHTML()+mailboxHTML()+`<a class="btn g" href="../admin/?tab=staff">${trUI('إضافة موظف ودعوته','Ajouter et inviter un employé','Add and invite an employee')}</a><form id="restForm" class="codes"><label>${T('restName')}<input id="rs-name" maxlength="60" value="${esc(shopName())}"></label><button class="btn" type="submit">${T('saveName')}</button></form>
+  return migrationHTML()+notificationSettingsHTML()+mailboxHTML()+`<a class="btn g" href="../admin/?tab=staff">${trUI('إضافة موظف ودعوته','Ajouter et inviter un employé','Add and invite an employee')}</a><form id="restForm" class="codes"><label>${T('restName')}<input id="rs-name" maxlength="60" value="${esc(shopName())}"></label><button class="btn" type="submit">${T('saveName')}</button></form>
   <h2 style="font-size:20px;margin:24px 0 4px">${T('joinCodeT')}</h2><p class="note">${T('joinCodeNote')}</p>
   <div class="codes" style="text-align:center"><div dir="ltr" style="font-size:40px;font-weight:800;letter-spacing:.18em">${esc((rest&&rest.joinCode)||'…')}</div>
   <p class="note" style="margin:0">${T('staffLink')}:<br><a href="${esc(url)}" dir="ltr" style="color:var(--acc);word-break:break-all">${esc(url)}</a></p>
@@ -1221,11 +1265,12 @@ function chatMic(idx=null){
   try{const ta=$('chatText');if(!confirming&&ta)st.chatText=ta.value;rec.start();st.chatListen=true;render()}catch(e){st.chatListen=false;chatRec=null;render()}
 }
 async function sendSupport(idx){const m=st.chat[idx];const a=m&&(m.acts||[]).find(x=>x.type==='support');if(!a||m.sent)return;
-  const u=firebase.auth().currentUser;const transcript=st.chat.slice(Math.max(0,idx-7),idx+1).map(x=>`${x.who==='me'?'Owner':'Assistant'}: ${x.text}`).join('\n').slice(0,4000);
-  try{await db.collection('support').add({rid,restaurant:shopName().slice(0,60),ownerUid:me,ownerEmail:((u&&u.email)||'').slice(0,120),summary:String(a.summary||'').slice(0,300),details:String(a.details||'').slice(0,4000),transcript,lang,status:'open',at:Date.now()});
-    m.sent=true;toast(T('supSent'));render()}catch(e){toast(T('notSaved'))}}
+  const scope=rid,actor=me,epoch=loginEpoch;
+  // Never transmit the chat, summary, employee identifiers, or account details.
+  if(!window.ProjectSupport?.open('support_request',()=>{if(scope!==rid||actor!==me||epoch!==loginEpoch||st.chat[idx]!==m)return;m.sent=true;toast(T('supSent'));render()}))toast(T('notSaved'));
+}
 let tickets=[];
-function supportListHTML(){if(!tickets.length)return '';return `<h2 style="font-size:19px;margin:22px 0 6px">🛟 ${T('supMine')}</h2>`+tickets.slice().sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,10).map(t=>`<div class="draft"><b>${esc(t.summary||'')}</b><div class="meta">${ago(t.at)} · ${t.status==='closed'?T('supClosed'):T('supOpen')}</div>${t.reply?`<pre style="margin-top:6px">💬 ${esc(t.reply)}</pre>`:''}</div>`).join('')}
+function supportListHTML(){if(!tickets.length)return '';return `<h2 style="font-size:19px;margin:22px 0 6px">🛟 ${VA('سجل الدعم السابق','Ancien historique de support','Previous support history','पुराना सहायता इतिहास')}</h2>`+tickets.slice().sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,10).map(t=>`<div class="draft"><b>${esc(t.summary||'')}</b><div class="meta">${ago(t.at)} · ${t.status==='closed'?T('supClosed'):T('supOpen')}</div>${t.reply?`<pre style="margin-top:6px">💬 ${esc(t.reply)}</pre>`:''}</div>`).join('')}
 function reportsAdminHTML(){const L=reports.filter(x=>x.status==='open').sort((a,b)=>(b.at||0)-(a.at||0));if(!L.length)return '';
   const tl={missing:T('rpTypeMissing'),bug:T('rpTypeBug'),other:T('rpTypeOther')};
   return `<div class="bulk"><b>⚠️ ${T('rpsT')} (${L.length})</b>`+L.map(x=>`<div class="draft" data-rp="${esc(x.id)}"><b>${esc(x.text)}</b><div class="meta">${esc(tl[x.type]||'')} · ${esc(x.name||memberName(x.by)||'')} · ${ago(x.at)}</div>
@@ -1233,9 +1278,10 @@ function reportsAdminHTML(){const L=reports.filter(x=>x.status==='open').sort((a
 async function reportAction(id,a){const x=reports.find(r=>r.id===id);if(!x)return;const ref=R().collection('reports').doc(id);
   if(a==='close'){await ref.update({status:'closed'});return}
   if(a==='add'){st.tab='items';const raw=x.text;st.bulkText=raw;render();if(window.aiParseList)bulkParse();else{const n=$('a-name');if(n){n.value=raw.slice(0,60);n.focus()}}await ref.update({status:'closed'});return}
-  if(a==='esc'){const u=firebase.auth().currentUser;
-    await db.collection('support').add({rid,restaurant:shopName().slice(0,60),ownerUid:me,ownerEmail:((u&&u.email)||'').slice(0,120),summary:(T('rpsT')+': '+x.text).slice(0,300),details:`${x.text}\n— ${x.name||''} (${x.type})`.slice(0,4000),transcript:'',lang,status:'open',at:Date.now()});
-    await ref.update({status:'escalated'});toast(T('rpEscDone'))}}
+  if(a==='esc'){const scope=rid,actor=me,epoch=loginEpoch;
+    // Keep operational ticket intact and escalate only a category, not text or identity.
+    if(!window.ProjectSupport?.open(x.type==='bug'?'app_error':'support_request',async()=>{if(scope!==rid||actor!==me||epoch!==loginEpoch)return;try{await ref.update({status:'escalated'});toast(T('rpEscDone'))}catch(_){toast(T('notSaved'))}}))toast(T('notSaved'));
+  }}
 async function tryCode(){
   const h=await hash(st.entry);st.entry='';
   if(APP_ROLE==='admin'&&h===codes.admin)st.role='admin';else if(APP_ROLE==='staff'&&h===codes.staff)st.role='staff';
@@ -1264,6 +1310,7 @@ app.addEventListener('click',async e=>{
   if(b.dataset.act==='authMode'){st.auth.mode=st.auth.mode==='signup'?'login':'signup';st.auth.err='';render();return}
   if(b.dataset.act==='forgot'){const em=($('au-email')||{}).value||'';if(!em){st.auth.err=T('email');render();return}firebase.auth().sendPasswordResetEmail(em).then(()=>toast(T('resetSent'))).catch(e=>{st.auth.err=T('authErr')+(e.code||'');render()});return}
   if(b.hasAttribute('data-cdel')){const k=b.closest('[data-cid]').dataset.cid;if(confirmId==='c'+k){confirmId=null;R().update({counters:((rest&&rest.counters)||[]).filter(c=>c.id!==k)}).catch(()=>toast(T('notSaved')))}else{confirmId='c'+k;render()}return}
+  if(['legacyPreview','legacyApply'].includes(b.dataset.act)){await migrationAction(b.dataset.act);return}
   if(b.dataset.act==='connectMail'){connectMailbox();return}
   if(b.dataset.act==='disconnectMail'){disconnectMailbox();return}
   if(b.dataset.act==='sendSupplierEmail'){const k=b.closest('[data-sup]')?.dataset.sup;if(k)await sendSupplierEmail(k);return}
@@ -1277,7 +1324,8 @@ app.addEventListener('click',async e=>{
   if(b.dataset.preset){addTypePreset(b.dataset.preset);return}
   if(b.dataset.rpa){reportAction(b.closest('[data-rp]').dataset.rp,b.dataset.rpa).catch(()=>toast(T('notSaved')));return}
   if(b.dataset.support){sendSupport(+b.dataset.support);return}
-  if(b.dataset.act==='supDirect'){const v=(st.chatText||'').trim();st.chat.push({who:'ai',text:T('supAsk'),acts:[{type:'support',summary:(v||T('supDirect')).slice(0,120),details:v||T('supDirect')}],done:false});render();return}
+  if(b.dataset.act==='startupRetry'){location.reload();return}
+  if(b.dataset.act==='supDirect'){if(!window.ProjectSupport?.open('support_request'))toast(T('notSaved'));return}
   if(b.dataset.run){runActions(+b.dataset.run);return}
   if(b.hasAttribute('data-voice-confirm')){chatMic(+b.dataset.voiceConfirm);return}
   if(b.dataset.act==='toggleVoice'){st.voiceSpoken=!st.voiceSpoken;render();return}
@@ -1394,13 +1442,16 @@ window.addEventListener('languagechange',()=>{devLang=(navigator.languages||[nav
 setInterval(()=>{if(st.role==='admin'&&st.tab==='alerts')render()},60000);
 render();
 
-canEdit=true;render();
+canEdit=true;render();window.__markStartupRunning?.();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+setTimeout(()=>{if(st.stage==='loading'){ready=true;st.stage='retry';render()}},12000);
 (async()=>{
-  if(!window.FIREBASE_CONFIG||!window.firebase){app.innerHTML=`<div class="lock"><h1>${T('appA')}</h1><p>${T('noFb')}</p></div>`;return}
-  firebase.initializeApp(window.FIREBASE_CONFIG);db=firebase.firestore();ready=true;codes={};
-  try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
-  firebase.auth().onAuthStateChanged(u=>{if(!u||u.isAnonymous){++loginEpoch;clearAdmin();me=null;setLanguageIdentity(null,null);st.stage='auth';st.role=null;render();return}afterLogin(u)});
+  if(!window.FIREBASE_CONFIG||!window.firebase){ready=true;st.stage='retry';render();return}
+  try{
+    firebase.initializeApp(window.FIREBASE_CONFIG);db=firebase.firestore();ready=true;codes={};window.ProjectSupport?.configure(()=>rid&&st.role==='admin'&&!st.stage&&firebase.auth().currentUser?.uid===me?{db,scope:rid,app:'stock_admin'}:null);
+    try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+    firebase.auth().onAuthStateChanged(u=>{if(!u||u.isAnonymous){++loginEpoch;clearAdmin();me=null;setLanguageIdentity(null,null);st.stage='auth';st.role=null;render();return}afterLogin(u)},()=>{st.stage='retry';render()});
+  }catch(e){ready=true;st.stage='retry';render()}
 })();
 }
 </script>
