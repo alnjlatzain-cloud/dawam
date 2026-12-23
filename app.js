@@ -126,6 +126,19 @@ const okImg=s=>typeof s==='string'&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/
 let staff=[],shifts=[],settings={},store=null,ready=false,noteKey='';
 let admin=false,adminOk=false,aTab='today',mOff=0,mFilter='';
 let me=null,idle=null;
+let auditRows=[];
+let auth=null, access=null, authReady=false, authBusy=false, authMessage='', stopping=null, generation=0, writes=0, filesReady=false;
+const tr=(ar,fr,en)=>lang==='ar'?ar:lang==='fr'?fr:en;
+const isAdmin=()=>access?.role==='admin';
+const myStaff=()=>access?.staffId||'';
+const ownWarning=()=>tr('راجع وقت الدوام الطويل مع الإدارة','Vérifiez ce service inhabituellement long avec la direction','Review this unusually long shift with management');
+function longShift(sh){return (sh.out||Date.now())-sh.in>12*3600000}
+function loginView(){
+  if(!authReady)return '<div class="empty">'+T.loading+'</div>';
+  if(access&&!filesReady)return '<div class="empty">'+(authMessage||T.loading)+'</div><button id="leaveAccount">'+tr('تسجيل الخروج','Déconnexion','Sign out')+'</button>';
+  return `<div class="lock"><h2>${tr('دخول آمن','Connexion sécurisée','Secure sign-in')}</h2><p class="muted">${tr('استخدم حسابك الشخصي المخصص من الإدارة','Utilisez votre compte personnel attribué par la direction','Use your individual account assigned by management')}</p><form class="form" id="loginForm"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>${tr('كلمة المرور','Mot de passe','Password')}<input type="password" name="password" autocomplete="current-password" required></label><button class="pri" ${authBusy?'disabled':''}>${tr('دخول','Connexion','Sign in')}</button></form><p role="status" class="lt">${esc(authMessage)}</p>${auth?.currentUser?'<button id="leaveAccount">'+tr('تسجيل الخروج','Déconnexion','Sign out')+'</button>':''}</div>`;
+}
+async function signOutAccount(){if(writes)return toast(tr('انتظر تأكيد الحفظ','Attendez la confirmation','Wait for the save confirmation'));await auth?.signOut();}
 const st=id=>staff.find(s=>s.id===id);
 const nameOf=id=>(st(id)||{}).name||T.deleted;
 const openOf=id=>shifts.find(s=>s.staffId===id&&!s.out);
@@ -158,32 +171,44 @@ function sum(list){return list.reduce((a,sh)=>{const c=calc(sh);a.reg+=c.reg;a.o
 const range=(id,a,b)=>shifts.filter(s=>(!id||s.staffId===id)&&s.in>=a&&s.in<b).sort((x,y)=>x.in-y.in);
 
 /* ---------- storage ---------- */
-function localStore(){
-  const K='dawam-v2';let s={};try{s=JSON.parse(localStorage.getItem(K))||{}}catch(e){}
-  s.staff=s.staff||{};s.shifts=s.shifts||{};s.settings=s.settings||{};let cb;
-  const fire=()=>{try{localStorage.setItem(K,JSON.stringify(s))}catch(e){}cb(Object.values(s.staff),Object.values(s.shifts),s.settings)};
-  return{dump:()=>JSON.stringify(s),load(t){const o=JSON.parse(t);if(!o||typeof o!=='object'||!o.staff||!o.shifts)throw 0;s={staff:o.staff,shifts:o.shifts,settings:o.settings||{}};fire()},start(f){cb=f;fire()},async put(c,id,o){if(c==='settings')s.settings=o;else s[c][id]={...o,id};fire()},async del(c,id){delete s[c][id];fire()}};
-}
 const pend={shifts:false,staff:false};
 function syncUI(){let e=document.getElementById('sync');if(!e){e=document.createElement('div');e.id='sync';e.className='chip';e.setAttribute('role','status');document.querySelector('.top .wrap').appendChild(e)}
-  const off=!navigator.onLine,p=pend.shifts||pend.staff;e.textContent=off?(p?T.offPend:T.offline):(p?T.syncing:'');e.style.display=e.textContent?'':'none'}
+  e.textContent=writes?T.syncing:!navigator.onLine?tr('غير متصل — الحفظ متوقف','Hors ligne — enregistrement indisponible','Offline — saving unavailable'):'';e.style.display=e.textContent?'':'none'}
 window.addEventListener('online',syncUI);window.addEventListener('offline',syncUI);
-const wErr=e=>toast(e&&(e.code==='permission-denied'||e.code==='invalid_argument')?T.ePerm:T.eSave);
-function migrateLocal(db){try{const K='dawam-v2',s=JSON.parse(localStorage.getItem(K)||'null');if(!s||!s.shifts)return;const ids=Object.keys(s.shifts);if(!ids.length)return;
-  ids.forEach(id=>{const {id:_,...v}=s.shifts[id];db.collection(COL('shifts')).doc(id).set(v).catch(()=>{})});s.shifts={};localStorage.setItem(K,JSON.stringify(s))}catch(e){}}
-function dbStore(db){
-  let a=[],b=[],c={},cb;const fire=()=>cb(a,b,c);
-  const timer=setTimeout(()=>note('dbSlow'),10000);
-  const ok=()=>{clearTimeout(timer);note('')};
-  const err=()=>{clearTimeout(timer);note('dbErr')};
+function dbStore(db, role, staffId, actor, identityGeneration){
+  let a=[],b=[],c={},cb;const seen=new Set(),subs=[];
+  const valid=()=>generation===identityGeneration;
+  const fire=k=>{if(!valid())return;seen.add(k);if(seen.size===3){filesReady=true;authMessage='';note('');cb(a,b,c)}};
+  const err=()=>{if(!valid())return;filesReady=false;staff=[];shifts=[];settings={};authMessage=tr('تعذر فتح البيانات. تحقق من الصلاحيات والاتصال.','Accès aux données impossible. Vérifiez les droits et la connexion.','Could not load data. Check access and connection.');render()};
+  const adminMode=role==='admin'&&MODE==='admin';
   return{
     start(f){cb=f;
-      db.collection(COL('staff')).onSnapshot({includeMetadataChanges:true},q=>{pend.staff=q.metadata.hasPendingWrites;syncUI();a=q.docs.map(d=>({...d.data(),id:d.id}));if(!q.metadata.fromCache||!navigator.onLine)ok();fire()},err);
-      db.collection(COL('shifts')).where('in','>=',monthStart(-3).getTime()).onSnapshot({includeMetadataChanges:true},q=>{pend.shifts=q.metadata.hasPendingWrites;syncUI();b=q.docs.map(d=>({...d.data(),id:d.id}));fire()},err);
-      db.doc(COL('settings')+'/main').onSnapshot(d=>{c=d.exists?d.data():{};fire()},err);
+      const staffRef=adminMode?db.collection(COL('staff')):db.collection(COL('staff')).doc(staffId);
+      subs.push(staffRef.onSnapshot({includeMetadataChanges:true},q=>{if(q.metadata.fromCache)return;a=adminMode?q.docs.map(d=>({...d.data(),id:d.id})):(q.exists?[{...q.data(),id:q.id}]:[]);fire('staff')},err));
+      const shiftsRef=adminMode?db.collection(COL('shifts')):db.collection(COL('shifts')).where('staffId','==',staffId);
+      subs.push(shiftsRef.onSnapshot({includeMetadataChanges:true},q=>{if(q.metadata.fromCache)return;b=q.docs.map(d=>({...d.data(),id:d.id}));fire('shifts')},err));
+      if(adminMode)subs.push(db.collection(COL('audit')).onSnapshot({includeMetadataChanges:true},q=>{if(!valid()||q.metadata.fromCache)return;auditRows=q.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(b.at?.toMillis?.()??0)-(a.at?.toMillis?.()??0));if(filesReady&&aTab==='audit'&&!modOn())render()},()=>{auditRows=[]}));
+      subs.push(db.doc(COL('settings')+'/'+(adminMode?'main':'staff')).onSnapshot({includeMetadataChanges:true},d=>{if(d.metadata.fromCache)return;c=d.exists?d.data():{};fire('settings')},err));
+      return ()=>subs.splice(0).forEach(un=>un());
     },
-    put(k,id,o){const r=k==='settings'?db.doc(COL('settings')+'/main'):db.collection(COL(k)).doc(id);r.set(o).catch(wErr);return Promise.resolve()},
-    del(k,id){db.collection(COL(k)).doc(id).delete().catch(wErr);return Promise.resolve()}
+    async put(k,id,o){
+      if(!valid()||!filesReady||!navigator.onLine)throw Error('offline');
+      const r=db.collection(COL(k)).doc(id);
+      writes++;syncUI();
+      try{
+        if(k==='settings'&&adminMode){const batch=db.batch();batch.set(r,o);batch.set(db.doc(COL('settings')+'/staff'),{otMin:o.otMin??15});await batch.commit()}
+        else if(k==='shifts'&&adminMode){await db.runTransaction(async tx=>{const before=await tx.get(r);if(before.exists){const old=before.data();tx.set(db.collection(COL('audit')).doc(),{shiftId:id,action:'edit',actor,at:firebase.firestore.FieldValue.serverTimestamp(),before:{staffId:old.staffId,in:old.in,out:old.out??null},after:{staffId:o.staffId,in:o.in,out:o.out??null}})}else{tx.set(db.collection(COL('audit')).doc(),{shiftId:id,action:'create',actor,at:firebase.firestore.FieldValue.serverTimestamp(),after:{staffId:o.staffId,in:o.in,out:o.out??null}})}tx.set(r,o)})}
+        else await r.set(o)
+      }finally{writes--;syncUI()}
+    },
+    async del(k,id){
+      if(!valid()||!filesReady||!navigator.onLine||!adminMode)throw Error('offline');
+      writes++;syncUI();try{
+      const r=db.collection(COL(k)).doc(id);
+      if(k==='shifts')await db.runTransaction(async tx=>{const old=await tx.get(r);if(!old.exists)return;const d=old.data();tx.set(db.collection(COL('audit')).doc(),{shiftId:id,action:'delete',actor,at:firebase.firestore.FieldValue.serverTimestamp(),before:{staffId:d.staffId,in:d.in,out:d.out??null}});tx.delete(r)});
+      else await r.delete()
+      }finally{writes--;syncUI()}
+    }
   };
 }
 async function save(c,id,o){try{const {id:_,...rest}=o;await store.put(c,id,rest);return true}catch(e){toast(e&&(e.code==='permission-denied'||e.code==='invalid_argument')?T.ePerm:T.eSave);return false}}
@@ -219,7 +244,7 @@ function signPad(title,sub,done){
     b.querySelector('#ok').onclick=()=>{if(pts<8)return toast(T.mustSign);
       const o=document.createElement('canvas');o.width=320;o.height=Math.round(320*c.height/c.width);
       const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);y.drawImage(c,0,0,o.width,o.height);
-      done(o.toDataURL('image/jpeg',.7))};
+      const btn=b.querySelector('#ok');btn.disabled=true;Promise.resolve(done(o.toDataURL('image/jpeg',.7))).finally(()=>{btn.disabled=false})};
   });
 }
 function showSig(src,cap){if(!okImg(src))return;modal(`<h3></h3><img alt="${T.sigAlt}" style="width:100%;background:#fff;border-radius:10px;border:1px solid var(--line)"><div class="row" style="margin-top:10px"><button id="n">${T.closeB}</button></div>`,b=>{b.querySelector('h3').textContent=cap;b.querySelector('img').src=src;b.querySelector('#n').onclick=close})}
@@ -227,10 +252,10 @@ function showSig(src,cap){if(!okImg(src))return;modal(`<h3></h3><img alt="${T.si
 /* ---------- clock ---------- */
 function tick(){const d=new Date();$('#clock').textContent=hm(d);$('#today').textContent=T.days[d.getDay()]+' '+d.getDate()+' '+T.months[d.getMonth()]+' '+d.getFullYear()}
 tick();setInterval(tick,1000);
-setInterval(()=>{if(!modOn()&&ready)render()},30000);
+setInterval(()=>{if(!modOn()&&ready&&!writes)render()},30000);
 
 /* ---------- staff (kiosk) ---------- */
-function bump(){clearTimeout(idle);if(me)idle=setTimeout(()=>{me=null;if(modOn())close();else render()},90000)}
+function bump(){clearTimeout(idle)}
 ['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,bump));
 function lockView(){
   if(!ready)return `<div class="empty">${T.loading}</div>`;
@@ -238,7 +263,7 @@ function lockView(){
   return `<div class="lock"><h2>${T.enter}</h2><p class="muted">${T.codeHint}</p>${padHTML()}</div>`;
 }
 function meView(){
-  const s=st(me);if(!s){me=null;return lockView()}
+  const s=st(me);if(!s)return '<p>'+tr('ملف الموظف غير موجود','Profil salarié introuvable','Employee profile not found')+'</p><button id="leaveAccount">'+tr('خروج','Déconnexion','Sign out')+'</button>'
   const now=Date.now(),op=openOf(s.id),W=wins(s,now);
   const ws=weekStart(),we=plusDays(ws,7),wk=sum(range(s.id,ws.getTime(),we.getTime()));
   const need=weekNeed(s),mo=sum(range(s.id,monthStart().getTime(),monthStart(1).getTime())),mNeed=needBetween(s,monthStart(),new Date()),d0=new Date(new Date().setHours(0,0,0,0)),td=sum(range(s.id,d0.getTime(),plusDays(d0,1).getTime()));
@@ -249,7 +274,7 @@ function meView(){
   const days=[...Array(7)].map((_,i)=>{const d=plusDays(ws,i),x=s.sched&&s.sched[i],list=range(s.id,d.getTime(),plusDays(d,1).getTime());
     const c=sum(list);return `<tr><td>${T.wd[i]} <span class="muted num">${dm(d)}</span></td><td class="num">${schedTxt(x)||`<span class="muted">${T.off}</span>`}</td><td class="num">${list.map(sh=>hm(sh.in)+' – '+(sh.out?hm(sh.out):T.now)).join('<br>')||'–'}</td><td class="n num">${list.length?dur(c.reg):'–'}</td><td class="n num ${c.ot?'ot':''}">${c.ot?'+'+dur(c.ot):'–'}</td></tr>`}).join('');
   return `<div class="row sp" style="margin-bottom:14px"><h2 style="margin:0">${esc(T.hello(s.name))}</h2><button id="out">${T.lock}</button></div>
-    <div class="status ${op?'in':''}"><span>${line}</span><b>${stat}</b>
+    <div class="status ${op?'in':''}"><span>${line}</span><b>${stat}</b>${op&&longShift(op)?'<p class="warning" role="alert">'+ownWarning()+'</p>':op&&cEndWarning(op)?'<p class="warning" role="status">'+cEndWarning(op)+'</p>':''}
       <button class="pri go" id="punch">${op?T.btnOut:T.btnIn}</button></div>
     <div class="total"><small>${T.totMonth}</small><b class="num">${dur(mo.reg+mo.ot)}</b><span>${T.hrs}</span></div>
     <div class="stats">
@@ -262,8 +287,10 @@ function meView(){
     <table class="stack"><thead><tr><th>${T.thDay}</th><th>${T.thSched}</th><th>${T.thInOut}</th><th class="n">${T.thCounted}</th><th class="n">${T.thExtra}</th></tr></thead><tbody>${days}</tbody></table>
     <p class="muted">${T.rules(otMin(),s.earlyCount)}</p></div>`;
 }
+function cEndWarning(sh){const c=calc(sh),now=Date.now();if(!c.cur)return '';if(now>=c.cur.E)return tr('انتهى الوقت المقرر، لا تنس تسجيل الخروج','Fin prévue dépassée : pensez à pointer la sortie','Scheduled end passed — remember to clock out');if(c.cur.E-now<=15*60000)return tr('باقي أقل من 15 دقيقة على نهاية الدوام','Fin du service dans moins de 15 minutes','Shift ends in less than 15 minutes');return ''}
 function punch(){
-  const s=st(me);if(!s)return;const op=openOf(s.id);
+  const s=st(me);if(!s||writes||!filesReady)return;const op=openOf(s.id);
+  if(op&&longShift(op)&&!window.confirm(ownWarning()+' · '+dur(Date.now()-op.in)))return;
   signPad(s.name,op?T.signOut(hm(Date.now())):T.signIn(hm(Date.now())),async sig=>{
     const now=Date.now();let ok;
     if(op){ok=await save('shifts',op.id,{...op,out:now,sigOut:sig});if(ok){const c=calc({...op,out:now});toast(T.tOut(dur(c.reg),c.ot?dur(c.ot):'',c.early?mins(c.early):0))}}
@@ -279,12 +306,16 @@ function adminGate(){
   return `<div class="lock"><h2>${T.admCode}</h2>${padHTML()}</div>`;
 }
 function adminView(){
-  const tabs=[['today',T.tToday],['staff',T.tStaff],['month',T.tMonth],['set',T.tSet]];
+  const tabs=[['today',T.tToday],['staff',T.tStaff],['month',T.tMonth],['audit',tr('سجل التعديلات','Historique','Audit log')],['set',T.tSet]];
   return `<div class="row sp" style="margin-bottom:12px"><span class="muted">${T.admUi}</span><button class="small" id="alock">${T.lockAdm}</button></div>
   <div class="tabs" role="tablist">${tabs.map(([k,v])=>`<button role="tab" data-at="${k}" aria-selected="${aTab===k}">${v}</button>`).join('')}</div>`+
-  (aTab==='today'?todayView():aTab==='staff'?staffView():aTab==='month'?monthView():setView());
+  (aTab==='today'?todayView():aTab==='staff'?staffView():aTab==='month'?monthView():aTab==='audit'?auditView():setView());
 }
-function flags(sh){const k=calc(sh);return (k.late?`<span class="lt">${T.lateS(mins(k.late))}</span> `:'')+(k.early?`<span class="lt">${T.earlyS(mins(k.early))}</span> `:'')+(k.ot?`<span class="ot">${T.otS(dur(k.ot))}</span>`:'')}
+function auditView(){
+  const span=x=>x?esc(nameOf(x.staffId))+' · '+esc(dateVal(x.in))+' · '+esc(hm(x.in))+' – '+(x.out?esc(hm(x.out)):T.stillIn):'—';
+  return '<h2>'+tr('سجل التعديلات اليدوية','Historique des modifications','Manual changes')+'</h2><p class="muted">'+tr('سجل غير قابل للتعديل من وقت تفعيل النسخة الجديدة.','Historique non modifiable depuis l’activation de cette version.','Immutable log from activation of this version.')+'</p><div class="scroll"><table><thead><tr><th>'+T.date+'</th><th>'+tr('الإجراء','Action','Action')+'</th><th>'+tr('قبل','Avant','Before')+'</th><th>'+tr('بعد','Après','After')+'</th></tr></thead><tbody>'+auditRows.map(r=>'<tr><td>'+esc(r.at?.toDate?.().toLocaleString(lang)||'—')+'</td><td>'+esc(({create:tr('إضافة','Création','Created'),edit:tr('تعديل','Modification','Edited'),delete:tr('حذف','Suppression','Deleted')})[r.action]||r.action)+'</td><td>'+span(r.before)+'</td><td>'+span(r.after)+'</td></tr>').join('')+'</tbody></table></div>'
+}
+function flags(sh){const k=calc(sh);return (longShift(sh)?'<span class="lt">'+ownWarning()+'</span> ':'')+(k.late?`<span class="lt">${T.lateS(mins(k.late))}</span> `:'')+(k.early?`<span class="lt">${T.earlyS(mins(k.early))}</span> `:'')+(k.ot?`<span class="ot">${T.otS(dur(k.ot))}</span>`:'')}
 function todayView(){
   const d0=new Date();d0.setHours(0,0,0,0);const a=d0.getTime(),b=plusDays(d0,1).getTime();
   if(!staff.length)return `<div class="empty"><h2>${T.startT}</h2><button class="pri" data-at="staff">${T.addStaff}</button></div>`;
@@ -305,16 +336,16 @@ function todayView(){
 }
 function staffView(){
   return `<div class="row sp"><h2 style="margin:0">${T.staffT(staff.length)}</h2><button class="pri" id="addS">${T.newStaff}</button></div>
-  <table class="stack" style="margin-top:12px"><thead><tr><th>${T.thName}</th><th>${T.thCode}</th><th>${T.thSched}</th><th class="n">${T.thWeekH}</th><th>${T.thEarlyIn}</th><th></th></tr></thead><tbody>
-  ${staff.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td class="num">${esc(s.code)}</td><td>${[0,1,2,3,4,5,6].filter(i=>pairs(s.sched&&s.sched[i]).length).map(i=>T.wd[i]+' <span class="num">'+schedTxt(s.sched[i])+'</span>').join(lang==='ar'?'، ':', ')||`<span class="muted">${T.noSched}</span>`}</td><td class="n num">${dur(weekNeed(s))}</td><td>${s.earlyCount?T.yes:T.no}</td><td><div class="row"><button class="small" data-se="${esc(s.id)}">${T.edit}</button><button class="small danger" data-sd="${esc(s.id)}">${T.del}</button></div></td></tr>`).join('')||`<tr><td class="muted">${T.nobody}</td></tr>`}
+  <table class="stack" style="margin-top:12px"><thead><tr><th>${T.thName}</th><th>${T.thSched}</th><th class="n">${T.thWeekH}</th><th>${T.thEarlyIn}</th><th></th></tr></thead><tbody>
+  ${staff.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${[0,1,2,3,4,5,6].filter(i=>pairs(s.sched&&s.sched[i]).length).map(i=>T.wd[i]+' <span class="num">'+schedTxt(s.sched[i])+'</span>').join(lang==='ar'?'، ':', ')||`<span class="muted">${T.noSched}</span>`}</td><td class="n num">${dur(weekNeed(s))}</td><td>${s.earlyCount?T.yes:T.no}</td><td><div class="row"><button class="small" data-se="${esc(s.id)}">${T.edit}</button><button class="small danger" data-sd="${esc(s.id)}">${T.del}</button></div></td></tr>`).join('')||`<tr><td class="muted">${T.nobody}</td></tr>`}
   </tbody></table>`;
 }
 function newCode(){let c;do{c=String(Math.floor(1000+Math.random()*9000))}while(staff.some(s=>s.code===c)||c===settings.adminPin);return c}
 function editStaff(s){
-  const n=!s;s=s||{name:'',code:newCode(),sched:{}};
+  const n=!s;s=s||{name:'',sched:{}};
   modal(`<h3>${n?T.nsT:T.esT}</h3><div style="display:grid;gap:10px;margin-top:10px">
     <label>${T.thName}<input id="xn" maxlength="40"></label>
-    <label>${T.code4}<div class="row" style="flex-wrap:nowrap"><input id="xc" inputmode="numeric" maxlength="4"><button class="small" id="gen" type="button">${T.newCode}</button></div></label>
+
     <label class="dh" style="font-size:15px;font-weight:600"><input type="checkbox" id="xe" ${s.earlyCount?'checked':''}> ${T.earlyL}</label>
     <p class="muted" style="margin:0">${T.earlyH}</p>
     <label>${T.schedL}</label>
@@ -325,17 +356,15 @@ function editStaff(s){
     <button class="small" id="cp" type="button">${T.copyDays}</button>
     <div class="row"><button class="pri" id="ok">${T.save}</button><button id="cn">${T.cancel}</button></div></div>`,b=>{
     const q=k=>b.querySelector(k);
-    q('#xn').value=s.name;q('#xc').value=s.code||'';
-    q('#gen').onclick=()=>q('#xc').value=newCode();
+    q('#xn').value=s.name;
     q('#cn').onclick=close;
     q('#cp').onclick=()=>{const f=[0,1,2,3,4,5,6].find(i=>q(`[data-on="${i}"]`).checked);if(f===undefined)return toast(T.markOne);
       const K=['s','e','s2','e2'],V=K.map(k=>q(`[data-${k}="${f}"]`).value);
       for(let i=0;i<7;i++){if(q(`[data-on="${i}"]`).checked)K.forEach((k,j)=>q(`[data-${k}="${i}"]`).value=V[j])}};
-    q('#ok').onclick=async()=>{const nm=q('#xn').value.trim(),cd=q('#xc').value.trim();
-      if(!nm)return toast(T.needName);if(!/^\d{4}$/.test(cd))return toast(T.code4e);
-      if(staff.some(o=>o.code===cd&&o.id!==s.id)||cd===settings.adminPin)return toast(T.codeUsed);
+    q('#ok').onclick=async()=>{const nm=q('#xn').value.trim();
+      if(!nm)return toast(T.needName);
       const sched={};for(let i=0;i<7;i++){if(q(`[data-on="${i}"]`).checked){const S=q(`[data-s="${i}"]`).value,E=q(`[data-e="${i}"]`).value,S2=q(`[data-s2="${i}"]`).value,E2=q(`[data-e2="${i}"]`).value;if(!S||!E||(!!S2!==!!E2))return toast(T.fillDay(T.wd[i]));sched[i]={s:S,e:E};if(S2)Object.assign(sched[i],{s2:S2,e2:E2})}}
-      if(await save('staff',n?uid():s.id,{name:nm,code:cd,sched,earlyCount:q('#xe').checked})){toast(n?T.added(nm,cd):T.saved);close()}};
+      if(await save('staff',n?uid():s.id,{...s,name:nm,sched,earlyCount:q('#xe').checked})){toast(T.saved);close()}};
   });
 }
 function monthView(){
@@ -343,15 +372,15 @@ function monthView(){
   const ids=[...new Set([...staff.map(s=>s.id),...list.map(s=>s.staffId)])];
   const rows=ids.map(id=>{const l=list.filter(s=>s.staffId===id);return{id,name:nameOf(id),days:new Set(l.map(s=>dateVal(s.in))).size,...sum(l)}}).filter(r=>r.days||st(r.id));
   const Tt=sum(list),shown=mFilter?list.filter(s=>s.staffId===mFilter):list;
-  return `<div class="row sp" style="margin-bottom:12px"><button id="mp" ${mOff<=-2?'disabled':''}>${T.mPrev}</button><h2 style="margin:0">${T.months[a.getMonth()]} ${a.getFullYear()}</h2><button id="mn" ${mOff>=0?'disabled':''}>${T.mNext}</button></div>
+  return `<div class="row sp" style="margin-bottom:12px"><button id="mp" >${T.mPrev}</button><h2 style="margin:0">${T.months[a.getMonth()]} ${a.getFullYear()}</h2><button id="mn" ${mOff>=0?'disabled':''}>${T.mNext}</button></div>
   <div class="scroll"><table><thead><tr><th>${T.thStaff}</th><th class="n">${T.thDays}</th><th class="n">${T.thReg}</th><th class="n">${T.thOt}</th><th class="n">${T.thLate}</th><th class="n">${T.thEarly}</th><th class="n">${T.thTotal}</th></tr></thead><tbody>
   ${rows.map(r=>`<tr><td>${esc(r.name)}</td><td class="n num">${r.days}</td><td class="n num">${dur(r.reg)}</td><td class="n num ot">${r.ot?dur(r.ot):'–'}</td><td class="n num ${r.late?'lt':''}">${r.late?mins(r.late)+T.mU:'–'}</td><td class="n num ${r.early?'lt':''}">${r.early?mins(r.early)+T.mU:'–'}</td><td class="n num"><b>${dur(r.reg+r.ot)}</b></td></tr>`).join('')||`<tr><td colspan="7" class="muted">${T.noShifts}</td></tr>`}
   </tbody><tfoot><tr><td>${T.total}</td><td></td><td class="n num">${dur(Tt.reg)}</td><td class="n num">${dur(Tt.ot)}</td><td></td><td></td><td class="n num">${dur(Tt.reg+Tt.ot)}</td></tr></tfoot></table></div>
-  <div class="row" style="margin-top:12px"><button id="copy">${T.copyRep}</button></div>
+  <div class="row" style="margin-top:12px"><button id="copy">${T.copyRep}</button><button id="printRep">${tr('طباعة / PDF','Imprimer / PDF','Print / PDF')}</button><button id="csv">${T.csvB}</button></div>
   <div class="sec"><div class="row sp"><h2 style="margin:0">${T.details}</h2><div class="row"><select id="mf" style="width:auto"><option value="">${T.all}</option>${staff.map(s=>`<option value="${esc(s.id)}" ${mFilter===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select><button class="pri" id="addSh">${T.manualB}</button></div></div>
   <p class="muted">${T.forgot}</p>
   <table class="stack"><thead><tr><th>${T.thStaff}</th><th>${T.thDay}</th><th>${T.thInOut}</th><th class="n">${T.thCounted}</th><th>${T.thNotes}</th><th>${T.thSig}</th><th></th></tr></thead><tbody>
-  ${shown.slice().reverse().map(sh=>{const c=calc(sh);return `<tr><td>${esc(nameOf(sh.staffId))}</td><td class="num">${T.days[new Date(sh.in).getDay()]} ${dm(sh.in)}</td><td class="num">${hm(sh.in)} – ${sh.out?hm(sh.out):T.stillIn}</td><td class="n num">${dur(c.reg)}${c.ot?` <span class="ot">+${dur(c.ot)}</span>`:''}</td><td>${c.late?`<span class="lt">${T.lateS(mins(c.late))}</span> `:''}${c.early?`<span class="lt">${T.earlyN(mins(c.early))}</span> `:''}${!c.sc?`<span class="muted">${T.outside}</span> `:''}${sh.edited?`<span class="muted">${T.edited}</span>`:''}</td><td><div class="row" style="gap:4px">${okImg(sh.sigIn)?`<img class="sig" alt="${T.sigIn}" data-sig="${esc(sh.id)}" data-w="in">`:''}${okImg(sh.sigOut)?`<img class="sig" alt="${T.sigOut}" data-sig="${esc(sh.id)}" data-w="out">`:''}</div></td><td><button class="small" data-e="${esc(sh.id)}">${T.edit}</button></td></tr>`}).join('')||`<tr><td class="muted">${T.nothing}</td></tr>`}
+  ${shown.slice().reverse().map(sh=>{const c=calc(sh);return `<tr><td>${esc(nameOf(sh.staffId))}</td><td class="num">${T.days[new Date(sh.in).getDay()]} ${dm(sh.in)}</td><td class="num">${hm(sh.in)} – ${sh.out?hm(sh.out):T.stillIn}</td><td class="n num">${dur(c.reg)}${c.ot?` <span class="ot">+${dur(c.ot)}</span>`:''}</td><td>${c.late?`<span class="lt">${T.lateS(mins(c.late))}</span> `:''}${c.early?`<span class="lt">${T.earlyN(mins(c.early))}</span> `:''}${!c.sc?`<span class="muted">${T.outside}</span> `:''} ${longShift(sh)?'<span class="lt">'+ownWarning()+'</span> ':''}${sh.edited?`<span class="muted">${T.edited}</span>`:''}</td><td><div class="row" style="gap:4px">${okImg(sh.sigIn)?`<img class="sig" alt="${T.sigIn}" data-sig="${esc(sh.id)}" data-w="in">`:''}${okImg(sh.sigOut)?`<img class="sig" alt="${T.sigOut}" data-sig="${esc(sh.id)}" data-w="out">`:''}</div></td><td><button class="small" data-e="${esc(sh.id)}">${T.edit}</button></td></tr>`}).join('')||`<tr><td class="muted">${T.nothing}</td></tr>`}
   </tbody></table></div>`;
 }
 function monthText(){
@@ -372,19 +401,22 @@ function editShift(sh){
     q('#ok').onclick=async()=>{const d=q('#ed').value,i=q('#ei').value,o=q('#eo').value;
       if(!d||!i)return toast(T.needDI);
       const tin=mk(d,i);let tout=o?mk(d,o):null;if(tout!==null&&tout<=tin)tout=plusDays(tout,1).getTime();
-      if(await save('shifts',n?uid():sh.id,{staffId:q('#es').value,in:tin,out:tout,sigIn:sh.sigIn||'',sigOut:sh.sigOut||'',edited:true}))close()};
+      const sid=q('#es').value;
+      if(shifts.some(x=>x.staffId===sid&&x.id!==sh.id&&x.in<(tout??Infinity)&&(x.out??Infinity)>tin))return toast(tr('يتداخل مع دوام آخر','Chevauche un autre service','Overlaps another shift'));
+      const persist=async()=>{if(await save('shifts',n?uid():sh.id,{staffId:sid,in:tin,out:tout,sigIn:sh.sigIn||'',sigOut:sh.sigOut||'',edited:true}))close()};
+      if(tout!==null&&tout-tin>12*3600000){if(!window.confirm(ownWarning()+' · '+dur(tout-tin)))return}
+      q('#ok').disabled=true;try{await persist()}finally{q('#ok').disabled=false}};
   });
 }
 function setView(){
   const base=location.href.split('#')[0];
   return `<h2>${T.setT}</h2><form class="form" id="sf">
-    <label>${T.newAdm}<input id="sp" inputmode="numeric" maxlength="4" placeholder="${T.noChange}"></label>
     <label>${T.otMinL}<input id="so" type="number" min="0" max="120" value="${otMin()}"></label>
     <button class="pri">${T.save}</button></form>
-    <div class="sec"><h2>${T.bkT}</h2><p class="muted">${T.bkP}</p>
+    <div class="sec"><h2>${T.bkT}</h2><p class="muted">${tr('البيانات مخزنة في Firebase. احفظ النسخة الاحتياطية بمكان خاص وآمن.','Données hébergées dans Firebase. Conservez la sauvegarde dans un emplacement privé et sécurisé.','Data is hosted in Firebase. Keep backups in a private, secure place.')}</p>
     <div class="row"><button class="pri" id="bkDl" type="button">${T.bkDl}</button><label class="small" style="display:inline-flex;align-items:center;background:var(--soft);border-radius:12px;padding:0 14px;min-height:44px;cursor:pointer;color:var(--ink)">${T.bkUp}<input type="file" id="bkUp" accept=".json,application/json" style="display:none"></label><button id="csv" type="button">${T.csvB}</button></div></div>
-    <div class="sec"><h2>${T.instT}</h2><p>${T.instP}</p><p><b>${T.staffLink}:</b></p><p class="muted num ltr">${esc(new URL(MODE==='admin'?'../':'./',location.href).href)}</p><p><b>${T.admUi}:</b></p><p class="muted num ltr">${esc(new URL(MODE==='admin'?'./':'admin/',location.href).href)}</p>
-    <p class="muted">${T.codesNote}</p><p class="muted">${T.langNote}</p></div>`;
+    <div class="sec"><h2>${T.instT}</h2><p>${tr('أضف التطبيق إلى الشاشة الرئيسية من المتصفح. يلزم الاتصال لتأكيد الحفظ.','Ajoutez l’application à l’écran d’accueil. Connexion requise pour confirmer l’enregistrement.','Add the app to your home screen. A connection is required to confirm saves.')}</p><p><b>${T.staffLink}:</b></p><p class="muted num ltr">${esc(new URL(MODE==='admin'?'../':'./',location.href).href)}</p><p><b>${T.admUi}:</b></p><p class="muted num ltr">${esc(new URL(MODE==='admin'?'./':'admin/',location.href).href)}</p>
+    <p class="muted"> ${tr('الحسابات الفردية تديرها الإدارة عبر Firebase.','Comptes individuels gérés par la direction via Firebase.','Individual accounts are managed by administration via Firebase.')}</p><p class="muted">${T.langNote}</p></div>`;
 }
 
 /* ---------- render & events ---------- */
@@ -393,19 +425,17 @@ function render(){
   $('#mode').textContent=T.app+(admin?T.adm:'');document.title=admin?T.admApp:T.app;
   $('#chip').textContent=T.here(staff.filter(s=>openOf(s.id)).length);
   const v=$('#view');
-  if(admin){v.innerHTML=adminOk?adminView():adminGate();
-    if(!adminOk&&ready&&settings.adminPin)bindPad(v,c=>{if(c===settings.adminPin){adminOk=true;try{localStorage.setItem('dawam-adm',c)}catch(x){}render();return true}return false})}
-  else{v.innerHTML=me?meView():lockView();
-    if(!me&&ready&&staff.length)bindPad(v,c=>{const s=staff.find(x=>x.code===c);if(s){me=s.id;bump();render();return true}return false})}
+  if(!access||!filesReady){v.innerHTML=loginView();return}
+  v.innerHTML=admin?adminView():meView();
 }
 $('#lang').value=langPref;
 $('#lang').onchange=e=>{langPref=e.target.value;try{localStorage.setItem('dawam-lang',langPref)}catch(x){}setLang();tick();note(noteKey);if(modOn())close();else render()};
 window.addEventListener('languagechange',()=>{if(langPref==='auto'){setLang();tick();note(noteKey);render()}});
 $('#view').addEventListener('click',e=>{
   const t=e.target.closest('button,img');if(!t)return;const d=t.dataset;
-  if(t.id==='out'){me=null;render()}
+  if(t.id==='out'||t.id==='leaveAccount')signOutAccount()
   if(t.id==='punch')punch();
-  if(t.id==='alock'){adminOk=false;try{localStorage.removeItem('dawam-adm')}catch(x){}render()}
+  if(t.id==='alock')signOutAccount()
   if(d.at){aTab=d.at;render()}
   if(t.id==='addS')editStaff(null);
   if(d.se)editStaff(st(d.se));
@@ -416,11 +446,12 @@ $('#view').addEventListener('click',e=>{
   if(d.e)editShift(shifts.find(s=>s.id===d.e));
   if(d.sig){const sh=shifts.find(s=>s.id===d.sig);if(sh)showSig(d.w==='in'?sh.sigIn:sh.sigOut,`${nameOf(sh.staffId)} · ${d.w==='in'?T.sigIn:T.sigOut} ${dm(sh.in)}`)}
   if(t.id==='bkDl'){dl('dawam-backup-'+dateVal(Date.now())+'.json',JSON.stringify({staff:Object.fromEntries(staff.map(s=>[s.id,s])),shifts:Object.fromEntries(shifts.map(s=>[s.id,s])),settings}),'application/json');toast(T.bkDone)}
+  if(t.id==='printRep')window.print();
   if(t.id==='csv'){const a=monthStart(mOff);dl('dawam-'+a.getFullYear()+'-'+p2(a.getMonth()+1)+'.csv',csvMonth(),'text/csv')}
   if(t.id==='copy'){const txt=monthText();navigator.clipboard.writeText(txt).then(()=>toast(T.copied),()=>modal(`<h3>${T.copyHere}</h3><textarea style="width:100%;height:200px;font:inherit"></textarea><button id="n">${T.closeB}</button>`,b=>{b.querySelector('textarea').value=txt;b.querySelector('#n').onclick=close}))}
 });
 $('#view').addEventListener('change',e=>{if(e.target.id==='mf'){mFilter=e.target.value;render()}
-  if(e.target.id==='bkUp'&&e.target.files[0]){const f=e.target.files[0];confirmBox(T.bkSure,()=>{f.text().then(async t=>{let o;try{o=JSON.parse(t);if(!o||!o.staff||!o.shifts)throw 0}catch(x){return toast(T.bkBad)}for(const v of Object.values(o.staff))await save('staff',v.id,v);for(const v of Object.values(o.shifts))await save('shifts',v.id,v);if(o.settings)await save('settings','main',o.settings);toast(T.bkOk)})})}});
+  if(e.target.id==='bkUp'&&e.target.files[0]){const f=e.target.files[0];confirmBox(T.bkSure,()=>{f.text().then(async t=>{let o;try{o=JSON.parse(t);if(!o||!o.staff||!o.shifts)throw 0}catch(x){return toast(T.bkBad)}for(const v of Object.values(o.staff))if(!await save('staff',v.id,v))return;for(const v of Object.values(o.shifts))if(!await save('shifts',v.id,v))return;if(o.settings&&!await save('settings','main',o.settings))return;toast(T.bkOk)})})}});
 function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 function csvMonth(){const a=monthStart(mOff),b=monthStart(mOff+1),q=v=>'"'+String(v).replace(/"/g,'""')+'"';
   const rows=[[T.thStaff,T.date,T.inL,T.sigOut,T.thReg,T.thOt,T.thLate,T.thEarly].map(q).join(',')];
@@ -428,9 +459,16 @@ function csvMonth(){const a=monthStart(mOff),b=monthStart(mOff+1),q=v=>'"'+Strin
   return '\ufeff'+rows.join('\n')}
 $('#view').addEventListener('submit',async e=>{
   e.preventDefault();
-  if(e.target.id==='setpin'){const p=$('#np').value.trim();if(!/^\d{4}$/.test(p))return toast(T.need4);if(await save('settings','main',{...settings,adminPin:p})){adminOk=true;try{localStorage.setItem('dawam-adm',p)}catch(x){}toast(T.pinSaved);render()}}
-  if(e.target.id==='sf'){const p=$('#sp').value.trim();if(p&&!/^\d{4}$/.test(p))return toast(T.adm4);if(p&&staff.some(s=>s.code===p))return toast(T.codeIsStaff);
-    if(await save('settings','main',{...settings,adminPin:p||settings.adminPin,otMin:Math.max(0,+$('#so').value||0)})){toast(T.setSaved);render()}}
+  if(e.target.id==='loginForm'){
+    if(authBusy||!auth)return;
+    const fd=new FormData(e.target);authBusy=true;authMessage='';render();
+    try{await auth.signInWithEmailAndPassword(String(fd.get('email')).trim(),String(fd.get('password')))}
+    catch(e){authMessage=tr('تعذر تسجيل الدخول؛ تأكد من البريد وكلمة المرور','Connexion impossible : vérifiez vos identifiants','Sign-in failed: check your email and password')}
+    finally{authBusy=false;render()}return
+  }
+  if(e.target.id==='sf'&&isAdmin()&&MODE==='admin'){
+    if(await save('settings','main',{...settings,otMin:Math.min(120,Math.max(0,+$('#so').value||0))})){toast(T.setSaved);render()}
+  }
 });
 
 /* ---------- start ---------- */
@@ -438,13 +476,28 @@ render();
 (async()=>{
   if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register(window.SW_PATH||'sw.js',{scope:window.SW_SCOPE||'./'}).catch(()=>{});
   const cfg=window.FIREBASE_CONFIG;
-  if(cfg&&cfg.apiKey&&window.firebase){
-    try{firebase.initializeApp(cfg);const fs=firebase.firestore();try{await fs.enablePersistence({synchronizeTabs:true})}catch(x){}
-      const auth=firebase.auth();const u=await new Promise(r=>{const un=auth.onAuthStateChanged(x=>{un();r(x)})});
-      if(!u){try{await auth.signInAnonymously()}catch(x){note('firstOnline');window.addEventListener('online',()=>auth.signInAnonymously().then(()=>location.reload()).catch(()=>{}),{once:true})}}
-      store=dbStore(fs);migrateLocal(fs);syncUI()}
-    catch(e){store=localStore();note('fbErr')}
-  }else{store=localStore();note('noServer');try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}}
-  store.start((a,b,c)=>{staff=a;shifts=b;settings=c||{};ready=true;if(MODE==='admin'&&!adminOk&&settings.adminPin){try{adminOk=localStorage.getItem('dawam-adm')===settings.adminPin}catch(x){}}if(!modOn())render()});
+  try{
+    if(!cfg||!cfg.apiKey||!window.firebase)throw Error('Firebase unavailable');
+    const attendanceApp=firebase.initializeApp(cfg,'dawam-attendance');const fs=attendanceApp.firestore();
+    auth=attendanceApp.auth();await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    // Retain any legacy unsynced local data for a separately reviewed migration. Never erase it.
+    try{localStorage.removeItem('dawam-adm')}catch(e){}
+    auth.onAuthStateChanged(async u=>{
+      const g=++generation;if(stopping){stopping();stopping=null}
+      access=null;filesReady=false;ready=false;staff=[];shifts=[];auditRows=[];settings={};me=null;adminOk=false;store=null;authReady=true;authMessage='';
+      if(modOn())close();else render();
+      if(!u||u.isAnonymous)return;
+      try{
+        const ref=fs.collection(COL('access')).doc(u.uid);
+        const snap=await ref.get({source:'server'});if(g!==generation)return;
+        const role=snap.data();
+        if(!role||!['admin','staff'].includes(role.role)||(MODE==='admin'&&role.role!=='admin')||(MODE==='staff'&&(typeof role.staffId!=='string'||!role.staffId)))throw Error('not assigned');
+        access=role;me=MODE==='staff'?role.staffId:null;
+        store=dbStore(fs,role.role,role.staffId,u.uid,g);
+        stopping=store.start((a,b,c)=>{staff=a;shifts=b;settings=c||{};ready=true;adminOk=MODE==='admin';if(!modOn())render()});
+        syncUI();render()
+      }catch(e){if(g!==generation)return;authMessage=tr('الحساب غير مفعل لهذه الواجهة أو لا يوجد اتصال. راجع الإدارة.','Compte non autorisé pour cette interface ou hors ligne. Contactez la direction.','Account not assigned to this interface or offline. Contact management.');render()}
+    });
+  }catch(e){authReady=true;authMessage=T.fbErr;render()}
 })();
 }

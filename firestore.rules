@@ -96,9 +96,61 @@ service cloud.firestore {
                     && d().status in ['open', 'answered', 'closed'];
       allow delete: if false;
     }
-    match /dawam_staff/{id} { allow read, write: if signedIn(); }
-    match /dawam_shifts/{id} { allow read, write: if signedIn(); }
-    match /dawam_settings/{id} { allow read, write: if signedIn(); }
+    // Attendance: role assignments are maintained only by the authorised Firebase administrator.
+    function attendanceAccount() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider == 'password'
+        && exists(/databases/$(database)/documents/dawam_access/$(uid()));
+    }
+    function attendanceRole() {
+      return get(/databases/$(database)/documents/dawam_access/$(uid())).data;
+    }
+    function attendanceAdmin() {
+      return attendanceAccount() && attendanceRole().role == 'admin';
+    }
+    function attendanceOwn(staffId) {
+      return attendanceAccount() && attendanceRole().role in ['staff','admin']
+        && 'staffId' in attendanceRole() && attendanceRole().staffId == staffId;
+    }
+    function recent(ms) {
+      return ms is int && ms >= request.time.toMillis() - 300000
+        && ms <= request.time.toMillis() + 60000;
+    }
+    function validSignature(s) {
+      return s is string && s.size() > 0 && s.size() < 350000
+        && s.matches('data:image/(jpeg|png);base64,[A-Za-z0-9+/=]+');
+    }
+    match /dawam_access/{id} {
+      allow get: if signedIn() && id == uid()
+        && request.auth.token.firebase.sign_in_provider == 'password';
+      allow list, write: if false;
+    }
+    match /dawam_staff/{id} {
+      allow get: if attendanceAdmin() || attendanceOwn(id);
+      allow list, write: if attendanceAdmin();
+    }
+    match /dawam_shifts/{id} {
+      allow read: if attendanceAdmin() || attendanceOwn(resource.data.staffId);
+      allow create: if attendanceAdmin() || (attendanceOwn(d().staffId)
+        && d().keys().hasOnly(['staffId','in','out','sigIn','sigOut'])
+        && d().keys().hasAll(['staffId','in','out','sigIn','sigOut'])
+        && recent(d().in) && d().out == null && validSignature(d().sigIn)
+        && d().sigOut == '');
+      allow update: if attendanceAdmin() || (attendanceOwn(resource.data.staffId)
+        && resource.data.out == null
+        && d().diff(resource.data).affectedKeys().hasOnly(['out','sigOut'])
+        && recent(d().out) && d().out > resource.data.in && validSignature(d().sigOut));
+      allow delete: if attendanceAdmin();
+    }
+    match /dawam_settings/{id} {
+      allow get: if attendanceAdmin() || (id == 'staff' && attendanceAccount());
+      allow list, write: if attendanceAdmin();
+    }
+    match /dawam_audit/{id} {
+      allow read: if attendanceAdmin();
+      allow create: if attendanceAdmin() && d().actor == uid() && d().at == request.time
+        && d().action in ['create','edit','delete'];
+      allow update, delete: if false;
+    }
     match /{col}/{id} {
       allow read, write: if signedIn() && col in ['catalog', 'stock', 'prep', 'sandwich', 'history', 'config'];
     }

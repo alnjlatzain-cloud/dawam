@@ -1,0 +1,29 @@
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
+const script=fs.readFileSync('app.js','utf8');
+const wait=()=>new Promise(r=>setImmediate(r));
+function create(mode,role){
+ const elements=new Map(),queries=[],events={};
+ const el=id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',style:{},value:'',classList:{add(){},remove(){},contains(){return false}},addEventListener(k,f){events[id+':'+k]=f},querySelector(){return el('dummy')},querySelectorAll(){return[]},appendChild(){}});return elements.get(id)};
+ let listener; const user={uid:'test-user',isAnonymous:false};
+ const auth={currentUser:user,setPersistence:async()=>{},onAuthStateChanged(f){listener=f;f(user)},async signOut(){auth.currentUser=null;await listener(null)}};
+ const authfn=()=>auth;authfn.Auth={Persistence:{LOCAL:'local'}};
+ const own={name:'Employee Test',code:'1234',earlyCount:true,sched:{}},other={name:'Other Test'};
+ const doc=(id,data)=>({id,exists:!!data,data:()=>data,metadata:{fromCache:false,hasPendingWrites:false}});
+ const db={doc(path){const [c,id]=path.split('/');return db.collection(c).doc(id)},collection(path){let filter=null;return {
+ where(k,op,v){queries.push([path,k,op,v]);filter=v;return this},
+ doc(id){return {async get(){return doc(id,role)},onSnapshot(o,f){queries.push([path,'doc',id]);queueMicrotask(()=>f(doc(id,path==='dawam_staff'?own:{otMin:15})));return()=>{} }}},
+ onSnapshot(o,f){queries.push([path,'list',filter]);queueMicrotask(()=>f({metadata:{fromCache:false,hasPendingWrites:false},docs:path==='dawam_staff'?[doc('own',own),doc('other',other)]:[doc('shift',{staffId:'own',in:Date.now()-13*3600000,out:null})]}));return()=>{}}
+ }}};
+ const c={console,Date,Math,URL,JSON,Promise,queueMicrotask,setTimeout:()=>0,clearTimeout(){},setInterval(){},navigator:{onLine:true,language:'en'},document:{querySelector:el,getElementById:el,documentElement:{},createElement:()=>el('new'),addEventListener(){}},location:{href:'https://example.test/',protocol:'https:'},localStorage:{getItem(){return 'en'},removeItem(){},setItem(){}},MutationObserver:class{observe(){}},firebase:{initializeApp(){return this},auth:authfn,firestore:()=>db},window:null};
+ c.window=c;c.APP_MODE=mode;c.FIREBASE_CONFIG={apiKey:'mock'};c.addEventListener=()=>{};
+ vm.createContext(c);vm.runInContext(script,c);return{el,queries,auth,events}
+}
+(async()=>{
+ for(const [mode,role] of [['staff',{role:'staff',staffId:'own'}],['admin',{role:'staff',staffId:'own'}],['admin',{role:'admin',staffId:'own'}],['staff',undefined]]){
+ const q=create(mode,role);await wait();await wait();const out=q.el('#view').innerHTML;
+ if(mode==='staff'&&role){assert(out.includes('Employee Test'));assert(out.includes('unusually long shift'));assert(!out.includes('Other Test'));assert(q.queries.some(x=>x[0]==='dawam_shifts'&&x[3]==='own'));await q.auth.signOut();assert(q.el('#view').innerHTML.includes('loginForm'));assert(!q.el('#view').innerHTML.includes('Employee Test'))}
+ else if(mode==='admin'&&role.role==='admin'){assert(out.includes('Other Test'));assert(out.includes('role="tab"'))}
+ else{assert(out.includes('Account not assigned'));assert.equal(q.queries.length,0)}
+ console.log('PASS',mode,role?.role||'unassigned');
+ }
+})().catch(e=>{console.error(e);process.exit(1)});
