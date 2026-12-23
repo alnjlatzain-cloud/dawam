@@ -138,6 +138,32 @@ function loginView(){
   if(access&&!filesReady)return '<div class="empty">'+(authMessage||T.loading)+'</div><button id="leaveAccount">'+tr('تسجيل الخروج','Déconnexion','Sign out')+'</button>';
   return `<div class="lock"><h2>${tr('دخول آمن','Connexion sécurisée','Secure sign-in')}</h2><p class="muted">${tr('استخدم حسابك الشخصي المخصص من الإدارة','Utilisez votre compte personnel attribué par la direction','Use your individual account assigned by management')}</p><form class="form" id="loginForm"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>${tr('كلمة المرور','Mot de passe','Password')}<input type="password" name="password" autocomplete="current-password" required></label><button class="pri" ${authBusy?'disabled':''}>${tr('دخول','Connexion','Sign in')}</button></form><p role="status" class="lt">${esc(authMessage)}</p>${auth?.currentUser?'<button id="leaveAccount">'+tr('تسجيل الخروج','Déconnexion','Sign out')+'</button>':''}</div>`;
 }
+async function changeOwnPassword(user,current,next,confirm){
+  if(!user||user!==auth?.currentUser||user.isAnonymous||!user.email)throw Error('account-unavailable');
+  if(next!==confirm)throw Error('password-mismatch');
+  if(next.length<8||next===current)throw Error('password-policy');
+  await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email,current));
+  if(auth.currentUser?.uid!==user.uid)throw Error('account-unavailable');
+  await user.updatePassword(next);
+}
+function passwordDialog(){
+  const user=auth?.currentUser;if(!user||!access||!filesReady)return;
+  modal(`<h3>${tr('تغيير كلمة السر','Modifier le mot de passe','Change password')}</h3>
+    <p class="muted">${tr('أدخل كلمة السر الحالية ثم الجديدة. 8 أحرف على الأقل. قد تحتاج لتسجيل الدخول مجدداً على أجهزتك الأخرى.','Saisissez le mot de passe actuel puis le nouveau (8 caractères minimum). Une reconnexion peut être nécessaire sur vos autres appareils.','Enter your current and new password (at least 8 characters). Other devices may require signing in again.')}</p>
+    <form class="form" id="passwordForm"><label>${tr('كلمة السر الحالية','Mot de passe actuel','Current password')}<input type="password" name="current" autocomplete="current-password" required></label>
+    <label>${tr('كلمة السر الجديدة','Nouveau mot de passe','New password')}<input type="password" name="next" autocomplete="new-password" minlength="8" required></label>
+    <label>${tr('تأكيد كلمة السر الجديدة','Confirmer le mot de passe','Confirm new password')}<input type="password" name="confirm" autocomplete="new-password" minlength="8" required></label>
+    <p id="pwStatus" class="lt" role="status"></p><div class="row"><button id="pwSave" class="pri" type="submit">${T.save}</button><button type="button" id="pwCancel">${T.closeB}</button></div></form>`,b=>{
+      const form=b.querySelector('form'),status=b.querySelector('#pwStatus'),button=b.querySelector('#pwSave');
+      b.querySelector('#pwCancel').onclick=close;
+      form.onsubmit=async e=>{e.preventDefault();if(button.disabled)return;button.disabled=true;status.textContent='';
+        const fd=new FormData(form);
+        try{await changeOwnPassword(user,String(fd.get('current')),String(fd.get('next')),String(fd.get('confirm')));form.reset();if(b.contains(form))close();toast(tr('تم تغيير كلمة السر','Mot de passe modifié','Password changed'))}
+        catch(e){status.textContent=e.message==='password-mismatch'?tr('كلمتا السر غير متطابقتين','Les mots de passe ne correspondent pas','Passwords do not match'):e.message==='password-policy'||e.code==='auth/weak-password'||e.code==='auth/password-does-not-meet-requirements'?tr('اختر كلمة سر جديدة وقوية من 8 أحرف على الأقل','Choisissez un nouveau mot de passe fort, 8 caractères minimum','Choose a different strong password of at least 8 characters'):e.code==='auth/wrong-password'||e.code==='auth/invalid-credential'||e.code==='auth/invalid-login-credentials'?tr('كلمة السر الحالية غير صحيحة','Mot de passe actuel incorrect','Current password is incorrect'):tr('تعذر تغيير كلمة السر. تحقق من اتصالك وحسابك وحاول مجدداً.','Modification impossible. Vérifiez votre connexion et votre compte puis réessayez.','Password change failed. Check your connection and account, then retry.')}
+        finally{button.disabled=false}
+      };
+    });
+}
 async function signOutAccount(){if(writes)return toast(tr('انتظر تأكيد الحفظ','Attendez la confirmation','Wait for the save confirmation'));await auth?.signOut();}
 const st=id=>staff.find(s=>s.id===id);
 const nameOf=id=>(st(id)||{}).name||T.deleted;
@@ -282,7 +308,7 @@ function meView(){
   const highlights=`<div class="staff-metrics">${[[tr('اليوم','Aujourd’hui','Today'),td.reg+td.ot,'pointage'],[tr('الأسبوع','Semaine','Week'),wk.reg+wk.ot,'calendar'],[tr('الشهر','Mois','Month'),mo.reg+mo.ot,'calendar']].map(([label,value,icon])=>`<div class="metric-card"><span>${navIcon(icon)}${label}</span><b class="num" dir="ltr">${shortDur(value)}</b></div>`).join('')}</div>`;
   const history=`<div class="sec staff-history"><h2>${T.weekT}</h2><table class="stack"><thead><tr><th>${T.thDay}</th><th>${T.thSched}</th><th>${T.thInOut}</th><th class="n">${T.thCounted}</th><th class="n">${T.thExtra}</th></tr></thead><tbody>${days}</tbody></table><div class="stats"><div class="stat"><small>${T.sLeft}</small><b class="num lt">${dur(Math.max(0,need-wk.reg))}</b></div><div class="stat"><small>${T.sOt}</small><b class="num ot">${dur(wk.ot)}</b></div></div><p class="muted">${T.rules(otMin(),s.earlyCount)}</p>
   <h2>${tr('سجل الشهر الحالي','Historique du mois','Current month history')}</h2><div class="month-history">${range(s.id,monthStart().getTime(),monthStart(1).getTime()).slice().reverse().map(sh=>`<article><div><b>${esc(dateVal(sh.in))}</b><small class="muted" dir="ltr">${hm(sh.in)} – ${sh.out?hm(sh.out):T.stillIn}</small></div><b class="num">${dur(calc(sh).reg+calc(sh).ot)}</b></article>`).join('')||'<p class="muted">'+T.noShifts+'</p>'}</div></div>`;
-  const account=`<section class="sec account-card"><h2>${tr('حسابي','Mon compte','My account')}</h2><p><b>${esc(s.name)}</b></p><p class="muted" dir="ltr">${esc(auth?.currentUser?.email||'')}</p><p>${tr('يبقى الحساب مفتوحاً على هذا الجهاز حتى تسجّل الخروج.','Votre compte reste connecté sur cet appareil jusqu’à la déconnexion.','Your account stays signed in on this device until you sign out.')}</p><button class="pri" id="out">${tr('تسجيل الخروج من الحساب','Déconnexion du compte','Sign out of account')}</button></section>`;
+  const account=`<section class="sec account-card"><h2>${tr('حسابي','Mon compte','My account')}</h2><p><b>${esc(s.name)}</b></p><p class="muted" dir="ltr">${esc(auth?.currentUser?.email||'')}</p><p>${tr('يبقى الحساب مفتوحاً على هذا الجهاز حتى تسجّل الخروج.','Votre compte reste connecté sur cet appareil jusqu’à la déconnexion.','Your account stays signed in on this device until you sign out.')}</p><div class="row"><button class="pri" id="changePassword">${tr('تغيير كلمة السر','Modifier le mot de passe','Change password')}</button><button id="out">${tr('تسجيل الخروج من الحساب','Déconnexion du compte','Sign out of account')}</button></div></section>`;
   return `<div class="staff-home"><div class="greeting"><div><h2>${esc(T.hello(s.name))}</h2><p>${esc(dateText)}</p></div><span class="presence ${op?'active':''}"><i></i>${op?tr('على رأس العمل','En service','On shift'):tr('خارج الدوام','Hors service','Off shift')}</span></div>
     ${staffTab==='account'?account:staffTab==='history'?highlights+history:`<section class="elapsed-card" aria-label="${tr('الدوام الحالي','Service actuel','Current shift')}"><small>${op?tr('مدة الدوام الحالي','Durée du service actuel','Current shift duration'):tr('الوقت الآن','Heure actuelle','Current time')}</small><b class="elapsed num" dir="ltr" id="elapsed" ${op?'data-since="'+op.in+'"':''}>${op?elapsed(now-op.in):hm(now)}</b><span>${op?tr('دخول','Entrée','Clock in')+' '+hm(op.in):tr('جاهز لتسجيل الدخول','Prêt à pointer','Ready to clock in')}</span></section>
     <button class="punch-action pri go ${op?'checkout':'checkin'}" id="punch" ${writes?'disabled':''}>${op?T.btnOut:T.btnIn}${navIcon('arrow')}</button>
@@ -420,10 +446,10 @@ function setView(){
   return `<h2>${T.setT}</h2><form class="form" id="sf">
     <label>${T.otMinL}<input id="so" type="number" min="0" max="120" value="${otMin()}"></label>
     <button class="pri">${T.save}</button></form>
-    <div class="sec"><h2>${T.bkT}</h2><p class="muted">${tr('البيانات مخزنة في Firebase. احفظ النسخة الاحتياطية بمكان خاص وآمن.','Données hébergées dans Firebase. Conservez la sauvegarde dans un emplacement privé et sécurisé.','Data is hosted in Firebase. Keep backups in a private, secure place.')}</p>
+    <div class="sec"><h2>${T.bkT}</h2>
     <div class="row"><button class="pri" id="bkDl" type="button">${T.bkDl}</button><label class="small" style="display:inline-flex;align-items:center;background:var(--soft);border-radius:12px;padding:0 14px;min-height:44px;cursor:pointer;color:var(--ink)">${T.bkUp}<input type="file" id="bkUp" accept=".json,application/json" style="display:none"></label><button id="csv" type="button">${T.csvB}</button></div></div>
     <div class="sec"><h2>${T.instT}</h2><p>${tr('أضف التطبيق إلى الشاشة الرئيسية من المتصفح. يلزم الاتصال لتأكيد الحفظ.','Ajoutez l’application à l’écran d’accueil. Connexion requise pour confirmer l’enregistrement.','Add the app to your home screen. A connection is required to confirm saves.')}</p><p><b>${T.staffLink}:</b></p><p class="muted num ltr">${esc(new URL(MODE==='admin'?'../':'./',location.href).href)}</p><p><b>${T.admUi}:</b></p><p class="muted num ltr">${esc(new URL(MODE==='admin'?'./':'admin/',location.href).href)}</p>
-    <p class="muted"> ${tr('الحسابات الفردية تديرها الإدارة عبر Firebase.','Comptes individuels gérés par la direction via Firebase.','Individual accounts are managed by administration via Firebase.')}</p><p class="muted">${T.langNote}</p></div>`;
+    <p class="muted">${T.langNote}</p></div>`;
 }
 
 /* ---------- render & events ---------- */
@@ -441,6 +467,7 @@ window.addEventListener('languagechange',()=>{if(langPref==='auto'){setLang();ti
 $('#view').addEventListener('click',e=>{
   const t=e.target.closest('button,img');if(!t)return;const d=t.dataset;
   if(t.id==='out'||t.id==='leaveAccount')signOutAccount()
+  if(t.id==='changePassword')passwordDialog();
   if(t.id==='punch')punch();
   if(t.id==='alock')signOutAccount()
   if(d.at){aTab=d.at;render()}
