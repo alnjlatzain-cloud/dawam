@@ -1,3 +1,37 @@
+'use strict';
+// Shared owner-only invitation flow. Must be used only with reviewed owner-grant rules.
+const INVITATIONS_READY=true;
+const OWNER='xnl83YeP9HS5wmDvIJmbOfgjOr92';
+const BASE='https://alnjlatzain-cloud.github.io/dawam/';
+function validateInvitation(v){
+  const name=String(v.name||'').trim(),email=String(v.email||'').trim().toLowerCase();
+  if(!name||name.length>40||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||email.split('@').length!==2)throw Error('invalid-person');
+  if(!['kitchen','bar'].includes(v.section)||!['head_chef','sous_chef','bar_chef','employee'].includes(v.jobRole))throw Error('invalid-job');
+  if(!['staff','admin'].includes(v.attendanceRole)||!['none','staff','manager'].includes(v.stockRole))throw Error('invalid-role');
+  if(v.stockRole!=='none'&&(!v.restaurantId||!/^[a-zA-Z0-9_-]{1,128}$/.test(v.restaurantId)))throw Error('invalid-restaurant');
+  if(!/^[a-zA-Z0-9_-]{1,128}$/.test(v.staffId||''))throw Error('invalid-staff');
+  return {...v,name,email,continueUrl:v.stockRole==='manager'?BASE+'pro-admin/':v.stockRole==='staff'?BASE+'pro-staff/':v.attendanceRole==='admin'?BASE+'admin/':BASE};
+}
+function secureTemporaryPassword(crypto){const x=new Uint8Array(32);crypto.getRandomValues(x);return 'A!9'+Array.from(x,n=>n.toString(16).padStart(2,'0')).join('')}
+async function inviteEmployee(v,deps){
+  const p=validateInvitation(v);
+  if(deps.ownerAuth.currentUser?.uid!==OWNER)throw Error('owner-only');
+  const profile=await deps.readProfile(p.staffId);
+  if(profile?.accountUid)throw Error('already-linked');
+  if(p.stockRole!=='none'&&!await deps.ownsRestaurant(p.restaurantId,OWNER))throw Error('restaurant-not-owned');
+  let other,accountUid;
+  try{
+    other=await deps.newIsolatedAuth();
+    const result=await other.auth.createUserWithEmailAndPassword(p.email,secureTemporaryPassword(deps.crypto));accountUid=result.user.uid;
+    if(accountUid===OWNER)throw Error('owner-account');
+  }finally{if(other){try{await other.auth.signOut()}finally{await other.dispose()}}}
+  if(deps.ownerAuth.currentUser?.uid!==OWNER)throw Error('owner-session-changed');
+  // The actual owner, never the newly created user, commits the scope grants in one batch.
+  await deps.commit(p,accountUid);
+  try{await deps.ownerAuth.sendPasswordResetEmail(p.email,{url:p.continueUrl,handleCodeInApp:false});return {accountUid,emailSent:true}}
+  catch(e){return {accountUid,emailSent:false,reason:e.code||'email-failed'}}
+}
+
 
 {
 /* ---------- languages ---------- */
@@ -124,9 +158,10 @@ const monthStart=(off=0)=>{const d=new Date();return new Date(d.getFullYear(),d.
 const okImg=s=>typeof s==='string'&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s);
 
 let staff=[],shifts=[],settings={},store=null,ready=false,noteKey='';
-let admin=false,adminOk=false,aTab='today',mOff=0,mFilter='';
+let admin=false,adminOk=false,aTab=location.href.includes('?tab=staff')?'staff':'today',mOff=0,mFilter='';
 let me=null,idle=null,staffTab='pointage';
 let auditRows=[];
+let inviteDB=null;
 let auth=null, access=null, authReady=false, authBusy=false, authMessage='', stopping=null, generation=0, writes=0, filesReady=false;
 const tr=(ar,fr,en)=>lang==='ar'?ar:lang==='fr'?fr:en;
 const isAdmin=()=>access?.role==='admin';
@@ -175,6 +210,20 @@ function note(k){noteKey=k;$('#note').textContent=k?T[k]:''}
 
 /* ---------- rules ---------- */
 const pairs=x=>x?[[x.s,x.e],[x.s2,x.e2]].filter(([a,b])=>a&&b):[];
+const scheduledOnly=s=>s?.attendanceMode==='scheduled';
+const jobTitle=s=>({head_chef:tr('شيف رئيسي','Chef de cuisine','Head chef'),sous_chef:tr('شيف ثانوي','Sous-chef de cuisine','Sous chef'),bar_chef:tr('شيف بار','Chef de bar','Bar chef')})[s?.jobRole]||'';
+const sectionLabel=s=>s==='bar'?tr('البار','Bar','Bar'):s==='kitchen'?tr('المطبخ','Cuisine','Kitchen'):'';
+function automaticState(s,now=Date.now()){const today=plannedSlots(s,now),prev=plannedSlots(s,plusDays(now,-1).getTime());const active=[...prev,...today].find(w=>w.S<=now&&now<w.E);return {active,done:today.some(w=>w.E<=now),today}}
+const autoLabel=(s,now=Date.now())=>{const a=automaticState(s,now);return a.active?tr('وصل تلقائياً حسب الجدول','En service automatiquement (planning)','Automatically on shift (scheduled)'):a.done?tr('انتهت الوردية حسب الجدول','Service terminé selon planning','Scheduled shift ended'):tr('لم تبدأ الوردية','Service pas encore commencé','Shift not started')};
+const statusLabel=s=>scheduledOnly(s)?tr('دوام مبرمج · بدون توقيع','Service planifié · sans signature','Scheduled shift · no signature'):tr('حضور فعلي','Pointage réel','Actual attendance');
+function staffMeta(s){return [jobTitle(s),sectionLabel(s.section),statusLabel(s),s.accountStatus==='pending'?tr('الحساب ينتظر الإيميل','Compte en attente d’e-mail','Account awaiting email'):''].filter(Boolean).join(' · ')}
+function plannedSlots(s,ms){const x=s?.sched?.[di(ms)]||{};return [[x.s,x.e,x.section||s.section],[x.s2,x.e2,x.section2||s.section]].filter(v=>v[0]&&v[1]).map(([a,b,sec])=>({a,b,sec,S:at(ms,a),E:at(ms,b)<=at(ms,a)?plusDays(at(ms,b),1).getTime():at(ms,b)}))}
+function plannedDuration(s,a,b){let total=0;for(let d=new Date(a);d.getTime()<b;d=plusDays(d,1))for(const w of plannedSlots(s,d.getTime()))total+=Math.max(0,Math.min(w.E,b)-Math.max(w.S,a));return total}
+function plannedText(s,ms){return plannedSlots(s,ms).map(w=>esc(w.a)+'–'+esc(w.b)+(w.sec?' ('+esc(sectionLabel(w.sec))+')':'')).join('<br>')}
+function scheduledDashboard(s){
+ const now=Date.now(),d0=new Date(new Date().setHours(0,0,0,0)),w=weekStart(),month=monthStart(),today=plannedSlots(s,now),active=automaticState(s,now).active;
+ return `<section class="sec account-card"><h2>${tr('دوامك المبرمج','Votre service planifié','Your planned shift')}</h2><p class="muted">${esc(staffMeta(s))}</p><p class="warning">${tr('الجدول تلقائي، لا يحتاج توقيعاً، ولا يعتبر إثبات حضور فعلي.','Planning automatique, sans signature ; il ne constitue pas un pointage réel.','Automatic schedule, no signature; not proof of actual attendance.')}</p><h3>${tr('اليوم','Aujourd’hui','Today')}</h3><div class="num">${plannedText(s,now)||T.off}</div><p class="${active?'ot':'muted'}">${autoLabel(s,now)}${active?' · '+esc(sectionLabel(active.sec)):' '}</p><div class="stats"><div class="stat"><small>${tr('اليوم (مخطط)','Aujourd’hui (prévu)','Today (planned)')}</small><b>${dur(plannedDuration(s,d0.getTime(),plusDays(d0,1).getTime()))}</b></div><div class="stat"><small>${tr('الأسبوع (مخطط)','Semaine (prévu)','Week (planned)')}</small><b>${dur(plannedDuration(s,w.getTime(),plusDays(w,7).getTime()))}</b></div><div class="stat"><small>${tr('الشهر (مخطط)','Mois (prévu)','Month (planned)')}</small><b>${dur(plannedDuration(s,month.getTime(),monthStart(1).getTime()))}</b></div></div></section>`
+}
 function wins(s,ms){const x=s&&s.sched&&s.sched[di(ms)];return pairs(x).map(([a,b])=>{const S=at(ms,a);let E=at(ms,b);if(E<=S)E=plusDays(E,1).getTime();return{S,E}}).sort((p,q)=>p.S-q.S)}
 const schedTxt=x=>pairs(x).map(([a,b])=>esc(a)+'–'+esc(b)).join(' + ');
 const winTxt=W=>W.map(z=>hm(z.S)+'–'+hm(z.E)).join(' + ');
@@ -304,13 +353,13 @@ function meView(){
   const days=[...Array(7)].map((_,i)=>{const d=plusDays(ws,i),x=s.sched&&s.sched[i],list=range(s.id,d.getTime(),plusDays(d,1).getTime());
     const c=sum(list);return `<tr><td>${T.wd[i]} <span class="muted num">${dm(d)}</span></td><td class="num">${schedTxt(x)||`<span class="muted">${T.off}</span>`}</td><td class="num">${list.map(sh=>hm(sh.in)+' – '+(sh.out?hm(sh.out):T.now)).join('<br>')||'–'}</td><td class="n num">${list.length?dur(c.reg):'–'}</td><td class="n num ${c.ot?'ot':''}">${c.ot?'+'+dur(c.ot):'–'}</td></tr>`}).join('');
   const current=op?calc(op).cur:null;
-  const date=new Date(now),dateText=T.days[date.getDay()]+'، '+date.getDate()+' '+T.months[date.getMonth()];
+  const auto=scheduledOnly(s)&&automaticState(s,now).active;const date=new Date(now),dateText=T.days[date.getDay()]+'، '+date.getDate()+' '+T.months[date.getMonth()];
   const highlights=`<div class="staff-metrics">${[[tr('اليوم','Aujourd’hui','Today'),td.reg+td.ot,'pointage'],[tr('الأسبوع','Semaine','Week'),wk.reg+wk.ot,'calendar'],[tr('الشهر','Mois','Month'),mo.reg+mo.ot,'calendar']].map(([label,value,icon])=>`<div class="metric-card"><span>${navIcon(icon)}${label}</span><b class="num" dir="ltr">${shortDur(value)}</b></div>`).join('')}</div>`;
   const history=`<div class="sec staff-history"><h2>${T.weekT}</h2><table class="stack"><thead><tr><th>${T.thDay}</th><th>${T.thSched}</th><th>${T.thInOut}</th><th class="n">${T.thCounted}</th><th class="n">${T.thExtra}</th></tr></thead><tbody>${days}</tbody></table><div class="stats"><div class="stat"><small>${T.sLeft}</small><b class="num lt">${dur(Math.max(0,need-wk.reg))}</b></div><div class="stat"><small>${T.sOt}</small><b class="num ot">${dur(wk.ot)}</b></div></div><p class="muted">${T.rules(otMin(),s.earlyCount)}</p>
   <h2>${tr('سجل الشهر الحالي','Historique du mois','Current month history')}</h2><div class="month-history">${range(s.id,monthStart().getTime(),monthStart(1).getTime()).slice().reverse().map(sh=>`<article><div><b>${esc(dateVal(sh.in))}</b><small class="muted" dir="ltr">${hm(sh.in)} – ${sh.out?hm(sh.out):T.stillIn}</small></div><b class="num">${dur(calc(sh).reg+calc(sh).ot)}</b></article>`).join('')||'<p class="muted">'+T.noShifts+'</p>'}</div></div>`;
-  const account=`<section class="sec account-card"><h2>${tr('حسابي','Mon compte','My account')}</h2><p><b>${esc(s.name)}</b></p><p class="muted" dir="ltr">${esc(auth?.currentUser?.email||'')}</p><p>${tr('يبقى الحساب مفتوحاً على هذا الجهاز حتى تسجّل الخروج.','Votre compte reste connecté sur cet appareil jusqu’à la déconnexion.','Your account stays signed in on this device until you sign out.')}</p><div class="row"><button class="pri" id="changePassword">${tr('تغيير كلمة السر','Modifier le mot de passe','Change password')}</button><button id="out">${tr('تسجيل الخروج من الحساب','Déconnexion du compte','Sign out of account')}</button></div></section>`;
-  return `<div class="staff-home"><div class="greeting"><div><h2>${esc(T.hello(s.name))}</h2><p>${esc(dateText)}</p></div><span class="presence ${op?'active':''}"><i></i>${op?tr('على رأس العمل','En service','On shift'):tr('خارج الدوام','Hors service','Off shift')}</span></div>
-    ${staffTab==='account'?account:staffTab==='history'?highlights+history:`<section class="elapsed-card" aria-label="${tr('الدوام الحالي','Service actuel','Current shift')}"><small>${op?tr('مدة الدوام الحالي','Durée du service actuel','Current shift duration'):tr('الوقت الآن','Heure actuelle','Current time')}</small><b class="elapsed num" dir="ltr" id="elapsed" ${op?'data-since="'+op.in+'"':''}>${op?elapsed(now-op.in):hm(now)}</b><span>${op?tr('دخول','Entrée','Clock in')+' '+hm(op.in):tr('جاهز لتسجيل الدخول','Prêt à pointer','Ready to clock in')}</span></section>
+  const account=`<section class="sec account-card"><h2>${tr('حسابي','Mon compte','My account')}</h2><p><b>${esc(s.name)}</b></p><p class="muted">${esc(staffMeta(s))}</p><p class="muted" dir="ltr">${esc(auth?.currentUser?.email||'')}</p><p>${tr('يبقى الحساب مفتوحاً على هذا الجهاز حتى تسجّل الخروج.','Votre compte reste connecté sur cet appareil jusqu’à la déconnexion.','Your account stays signed in on this device until you sign out.')}</p><div class="row"><button class="pri" id="changePassword">${tr('تغيير كلمة السر','Modifier le mot de passe','Change password')}</button><button id="out">${tr('تسجيل الخروج من الحساب','Déconnexion du compte','Sign out of account')}</button></div></section>`;
+  return `<div class="staff-home"><div class="greeting"><div><h2>${esc(T.hello(s.name))}</h2><p>${esc(dateText)}</p></div><span class="presence ${op||auto?'active':''}"><i></i>${scheduledOnly(s)?autoLabel(s,now):op?tr('على رأس العمل','En service','On shift'):tr('خارج الدوام','Hors service','Off shift')}</span></div>
+    ${staffTab==='account'?account:scheduledOnly(s)?scheduledDashboard(s)+(staffTab==='history'?history:''):staffTab==='history'?highlights+history:`<section class="elapsed-card" aria-label="${tr('الدوام الحالي','Service actuel','Current shift')}"><small>${op?tr('مدة الدوام الحالي','Durée du service actuel','Current shift duration'):tr('الوقت الآن','Heure actuelle','Current time')}</small><b class="elapsed num" dir="ltr" id="elapsed" ${op?'data-since="'+op.in+'"':''}>${op?elapsed(now-op.in):hm(now)}</b><span>${op?tr('دخول','Entrée','Clock in')+' '+hm(op.in):tr('جاهز لتسجيل الدخول','Prêt à pointer','Ready to clock in')}</span></section>
     <button class="punch-action pri go ${op?'checkout':'checkin'}" id="punch" ${writes?'disabled':''}>${op?T.btnOut:T.btnIn}${navIcon('arrow')}</button>
     ${op&&longShift(op)?'<p class="warning" role="alert">'+ownWarning()+'</p>':op&&cEndWarning(op)?'<p class="warning" role="status">'+cEndWarning(op)+'</p>':''}
     <div class="schedule-card">${navIcon('calendar')}<span>${current?tr('نهاية الدوام','Fin du service','Shift ends')+' '+hm(current.E):line}</span></div>
@@ -322,7 +371,7 @@ function meView(){
 }
 function cEndWarning(sh){const c=calc(sh),now=Date.now();if(!c.cur)return '';if(now>=c.cur.E)return tr('انتهى الوقت المقرر، لا تنس تسجيل الخروج','Fin prévue dépassée : pensez à pointer la sortie','Scheduled end passed — remember to clock out');if(c.cur.E-now<=15*60000)return tr('باقي أقل من 15 دقيقة على نهاية الدوام','Fin du service dans moins de 15 minutes','Shift ends in less than 15 minutes');return ''}
 function punch(){
-  const s=st(me);if(!s||writes||!filesReady)return;const op=openOf(s.id);
+  const s=st(me);if(!s||writes||!filesReady||scheduledOnly(s))return;const op=openOf(s.id);
   if(op&&longShift(op)&&!window.confirm(ownWarning()+' · '+dur(Date.now()-op.in)))return;
   signPad(s.name,op?T.signOut(hm(Date.now())):T.signIn(hm(Date.now())),async sig=>{
     const now=Date.now();let ok;
@@ -352,32 +401,40 @@ function flags(sh){const k=calc(sh);return (longShift(sh)?'<span class="lt">'+ow
 function todayView(){
   const d0=new Date();d0.setHours(0,0,0,0);const a=d0.getTime(),b=plusDays(d0,1).getTime();
   if(!staff.length)return `<div class="empty"><h2>${T.startT}</h2><button class="pri" data-at="staff">${T.addStaff}</button></div>`;
-  const nowT=Date.now(),here=staff.filter(s=>openOf(s.id)).length,sch=staff.filter(s=>wins(s,nowT).length);
+  const nowT=Date.now(),here=staff.filter(s=>openOf(s.id)||(scheduledOnly(s)&&automaticState(s,nowT).active)).length,sch=staff.filter(s=>wins(s,nowT).length);
   const todayL=range('',a,b),lateN=new Set(todayL.filter(sh=>calc(sh).late>0).map(sh=>sh.staffId)).size;
-  const absN=sch.filter(s=>!todayL.some(sh=>sh.staffId===s.id)&&wins(s,nowT)[0].S<nowT).length;
+  const absN=sch.filter(s=>!scheduledOnly(s)&&!todayL.some(sh=>sh.staffId===s.id)&&wins(s,nowT)[0].S<nowT).length;
   const ms=sum(range('',monthStart().getTime(),monthStart(1).getTime()));
   const box=(l,v,c)=>`<div class="stat"><small>${l}</small><b class="num ${c||''}">${v}</b></div>`;
   return `<div class="stats" style="margin-top:0;margin-bottom:24px">${box(T.stHere,here,'ot')}${box(T.stSched,sch.length)}${box(T.stLate,lateN,lateN?'lt':'')}${box(T.stAbsent,absN,absN?'lt':'')}</div>
-  <h2>${T.totT}</h2><table class="stack" style="margin-bottom:28px"><thead><tr><th>${T.thStaff}</th><th class="n">${T.totToday}</th><th class="n">${T.totWeek}</th><th class="n">${T.totMonth}</th></tr></thead><tbody>
+  <h2>${tr('الساعات الفعلية','Heures pointées','Actual clocked hours')}</h2><table class="stack" style="margin-bottom:28px"><thead><tr><th>${T.thStaff}</th><th class="n">${T.totToday}</th><th class="n">${T.totWeek}</th><th class="n">${T.totMonth}</th></tr></thead><tbody>
   ${[...staff].sort((x,y)=>x.name.localeCompare(y.name,lang)).map(s=>{const t=(p,q)=>{const c=sum(range(s.id,p,q));return dur(c.reg+c.ot)};const w=weekStart();return `<tr><td><b>${esc(s.name)}</b></td><td class="n num">${t(a,b)}</td><td class="n num">${t(w.getTime(),plusDays(w,7).getTime())}</td><td class="n num"><b>${t(monthStart().getTime(),monthStart(1).getTime())}</b></td></tr>`}).join('')}
   <tr><td><b>${T.total}</b></td><td></td><td></td><td class="n num"><b>${dur(ms.reg+ms.ot)}</b></td></tr></tbody></table>
-  <h2>${T.todayT}</h2><table class="stack"><thead><tr><th>${T.thStaff}</th><th>${T.thSched}</th><th>${T.thStatus}</th><th>${T.thInOut}</th><th class="n">${T.thCounted}</th></tr></thead><tbody>
+  <h2>${tr('الدوامات المبرمجة','Services planifiés','Planned shifts')}</h2>${staff.filter(scheduledOnly).map(s=>scheduledDashboard(s)).join('')}<h2>${T.todayT}</h2><table class="stack"><thead><tr><th>${T.thStaff}</th><th>${T.thSched}</th><th>${T.thStatus}</th><th>${T.thInOut}</th><th class="n">${T.thCounted}</th></tr></thead><tbody>
   ${[...staff].sort((x,y)=>x.name.localeCompare(y.name,lang)).map(s=>{const W=wins(s,Date.now()),list=range(s.id,a,b),op=openOf(s.id),c=sum(list);
-    const state=op?`<span class="ot">${T.stIn}</span>`:list.length?T.stDone:(W.length&&Date.now()>W[0].S?`<span class="lt">${T.stAbsent}</span>`:`<span class="muted">${T.stNot}</span>`);
-    return `<tr><td><b>${esc(s.name)}</b></td><td class="num">${W.length?winTxt(W):`<span class="muted">${T.off}</span>`}</td><td>${state} ${list.map(flags).join(' ')}</td><td class="num">${list.map(sh=>hm(sh.in)+' – '+(sh.out?hm(sh.out):T.now)).join('<br>')||'–'}</td><td class="n num">${list.length?dur(c.reg+c.ot):'–'}</td></tr>`}).join('')}
+    const state=scheduledOnly(s)?`<span class="${automaticState(s,nowT).active?'ot':'muted'}">${autoLabel(s,nowT)}</span>`:op?`<span class="ot">${T.stIn}</span>`:list.length?T.stDone:(W.length&&Date.now()>W[0].S?`<span class="lt">${T.stAbsent}</span>`:`<span class="muted">${T.stNot}</span>`);
+    return `<tr><td><b>${esc(s.name)}</b><small class="muted" style="display:block">${esc(staffMeta(s))}</small></td><td class="num">${W.length?plannedText(s,nowT):`<span class="muted">${T.off}</span>`}</td><td>${state} ${list.map(flags).join(' ')}</td><td class="num">${scheduledOnly(s)?plannedSlots(s,nowT).filter(w=>w.S<=nowT).map(w=>hm(w.S)+' – '+(w.E<=nowT?hm(w.E):T.now)+' ('+tr('تلقائي','auto','auto')+')').join('<br>')||'–':list.map(sh=>hm(sh.in)+' – '+(sh.out?hm(sh.out):T.now)).join('<br>')||'–'}</td><td class="n num">${list.length?dur(c.reg+c.ot):'–'}</td></tr>`}).join('')}
   </tbody></table>`;
 }
 function staffView(){
   return `<div class="row sp"><h2 style="margin:0">${T.staffT(staff.length)}</h2><button class="pri" id="addS">${T.newStaff}</button></div>
   <table class="stack" style="margin-top:12px"><thead><tr><th>${T.thName}</th><th>${T.thSched}</th><th class="n">${T.thWeekH}</th><th>${T.thEarlyIn}</th><th></th></tr></thead><tbody>
-  ${staff.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${[0,1,2,3,4,5,6].filter(i=>pairs(s.sched&&s.sched[i]).length).map(i=>T.wd[i]+' <span class="num">'+schedTxt(s.sched[i])+'</span>').join(lang==='ar'?'، ':', ')||`<span class="muted">${T.noSched}</span>`}</td><td class="n num">${dur(weekNeed(s))}</td><td>${s.earlyCount?T.yes:T.no}</td><td><div class="row"><button class="small" data-se="${esc(s.id)}">${T.edit}</button><button class="small danger" data-sd="${esc(s.id)}">${T.del}</button></div></td></tr>`).join('')||`<tr><td class="muted">${T.nobody}</td></tr>`}
+  ${staff.map(s=>`<tr><td><b>${esc(s.name)}</b><small class="muted" style="display:block">${esc(staffMeta(s))}</small></td><td>${[0,1,2,3,4,5,6].filter(i=>pairs(s.sched&&s.sched[i]).length).map(i=>T.wd[i]+' <span class="num">'+schedTxt(s.sched[i])+'</span>'+(s.sched[i].section||s.sched[i].section2?' <small>'+esc([sectionLabel(s.sched[i].section||s.section),sectionLabel(s.sched[i].section2)].filter(Boolean).join(' / '))+'</small>':'')).join(lang==='ar'?'، ':', ')||`<span class="muted">${T.noSched}</span>`}</td><td class="n num">${dur(weekNeed(s))}</td><td>${s.earlyCount?T.yes:T.no}</td><td><div class="row"><button class="small" data-se="${esc(s.id)}">${T.edit}</button><button class="small danger" data-sd="${esc(s.id)}">${T.del}</button></div></td></tr>`).join('')||`<tr><td class="muted">${T.nobody}</td></tr>`}
   </tbody></table>`;
 }
 function newCode(){let c;do{c=String(Math.floor(1000+Math.random()*9000))}while(staff.some(s=>s.code===c)||c===settings.adminPin);return c}
 function editStaff(s){
-  const n=!s;s=s||{name:'',sched:{}};
+  const n=!s;s=s||{name:'',sched:{}};const ownerCanInvite=auth?.currentUser?.uid===OWNER&&s.id!==myStaff();
   modal(`<h3>${n?T.nsT:T.esT}</h3><div style="display:grid;gap:10px;margin-top:10px">
     <label>${T.thName}<input id="xn" maxlength="40"></label>
+    ${ownerCanInvite?`<label>${tr('البريد الإلكتروني','Adresse e-mail','Email address')}<input id="xiemail" type="email" autocomplete="off" ${s.accountUid?'readonly':''}></label>
+    <label>${tr('الوظيفة','Poste','Job')}<select id="xjob"><option value="employee">${tr('موظف','Employé','Employee')}</option><option value="head_chef">${tr('شيف رئيسي','Chef de cuisine','Head chef')}</option><option value="sous_chef">${tr('شيف ثانوي','Second de cuisine','Sous chef')}</option><option value="bar_chef">${tr('شيف بار','Chef de bar','Bar chef')}</option></select></label>
+    <label>${tr('القسم','Section','Section')}<select id="xsection"><option value="kitchen">${tr('مطبخ','Cuisine','Kitchen')}</option><option value="bar">${tr('بار','Bar','Bar')}</option></select></label>
+    <label>${tr('صلاحية الدوام','Droits pointage','Attendance access')}<select id="xattrole"><option value="staff">${tr('موظف','Employé','Employee')}</option><option value="admin">${tr('إدارة الدوام','Direction du pointage','Attendance manager')}</option></select></label>
+    <label>${tr('صلاحية المخزون','Droits stock','Stock access')}<select id="xstockrole"><option value="none">${tr('بدون','Aucun','None')}</option><option value="staff">${tr('موظف','Employé','Employee')}</option><option value="manager">${tr('إدارة المطعم والموظفين','Gestion du restaurant et employé','Restaurant management and employee')}</option></select></label>
+    <label>${tr('المطعم','Restaurant','Restaurant')}<select id="xrest"><option value="">${tr('اختر المطعم','Choisir le restaurant','Choose restaurant')}</option></select></label>
+    <p class="muted">${tr('الصلاحيات داخل التطبيق فقط، ولا تمنح وصولاً إلى البرمجة. الدعوة تطلب تعيين كلمة المرور.','Droits applicatifs uniquement, aucun accès au code. L’invitation permet de définir un mot de passe.','Application access only, never source-code access. The invitation lets the employee set their own password.')}</p>`:''}
+
 
     <label class="dh" style="font-size:15px;font-weight:600"><input type="checkbox" id="xe" ${s.earlyCount?'checked':''}> ${T.earlyL}</label>
     <p class="muted" style="margin:0">${T.earlyH}</p>
@@ -387,17 +444,34 @@ function editStaff(s){
       <div class="sh"><span>${T.sh2}</span><input type="time" data-s2="${i}" value="${esc(x.s2||'')}" aria-label="${w} ${T.sh2} ${T.from}"><input type="time" data-e2="${i}" value="${esc(x.e2||'')}" aria-label="${w} ${T.sh2} ${T.to}"></div></div>`}).join('')}</div>
     <p class="muted" style="margin:0">${T.sh2Hint}</p>
     <button class="small" id="cp" type="button">${T.copyDays}</button>
-    <div class="row"><button class="pri" id="ok">${T.save}</button><button id="cn">${T.cancel}</button></div></div>`,b=>{
+    <div class="row"><button class="pri" id="ok">${T.save}</button>${ownerCanInvite?`<button id="inviteSend" ${!INVITATIONS_READY?'disabled':''}>${tr('إرسال الدعوة','Envoyer l’invitation','Send invitation')}</button>`:''}<button id="cn">${T.cancel}</button></div>${ownerCanInvite&&!INVITATIONS_READY?`<p class="muted">${tr('الدعوات غير مفعّلة بعد','Invitations pas encore activées','Invitations not yet enabled')}</p>`:''}</div>`,b=>{
     const q=k=>b.querySelector(k);
     q('#xn').value=s.name;
+    if(ownerCanInvite){q('#xiemail').value=s.email||'';q('#xjob').value=s.jobRole||'employee';q('#xsection').value=s.section||'kitchen';q('#xattrole').value=s.inviteAttendanceRole||'staff';q('#xstockrole').value=s.inviteStockRole||'none';
+      if(inviteDB)inviteDB.collection('restaurants').where('ownerUid','==',OWNER).get({source:'server'}).then(x=>{const sel=q('#xrest');if(!sel)return;for(const doc of x.docs){const o=document.createElement('option');o.value=doc.id;o.textContent=doc.data().name||doc.id;sel.appendChild(o)}if(x.docs.length===1)sel.value=x.docs[0].id;if(s.inviteRestaurantId)sel.value=s.inviteRestaurantId}).catch(()=>{});
+    }
     q('#cn').onclick=close;
     q('#cp').onclick=()=>{const f=[0,1,2,3,4,5,6].find(i=>q(`[data-on="${i}"]`).checked);if(f===undefined)return toast(T.markOne);
       const K=['s','e','s2','e2'],V=K.map(k=>q(`[data-${k}="${f}"]`).value);
       for(let i=0;i<7;i++){if(q(`[data-on="${i}"]`).checked)K.forEach((k,j)=>q(`[data-${k}="${i}"]`).value=V[j])}};
-    q('#ok').onclick=async()=>{const nm=q('#xn').value.trim();
+    const saveProfile=async(send=false)=>{const nm=q('#xn').value.trim();
       if(!nm)return toast(T.needName);
-      const sched={};for(let i=0;i<7;i++){if(q(`[data-on="${i}"]`).checked){const S=q(`[data-s="${i}"]`).value,E=q(`[data-e="${i}"]`).value,S2=q(`[data-s2="${i}"]`).value,E2=q(`[data-e2="${i}"]`).value;if(!S||!E||(!!S2!==!!E2))return toast(T.fillDay(T.wd[i]));sched[i]={s:S,e:E};if(S2)Object.assign(sched[i],{s2:S2,e2:E2})}}
-      if(await save('staff',n?uid():s.id,{...s,name:nm,sched,earlyCount:q('#xe').checked})){toast(T.saved);close()}};
+      const sched={};for(let i=0;i<7;i++){if(q(`[data-on="${i}"]`).checked){const S=q(`[data-s="${i}"]`).value,E=q(`[data-e="${i}"]`).value,S2=q(`[data-s2="${i}"]`).value,E2=q(`[data-e2="${i}"]`).value;if(!S||!E||(!!S2!==!!E2))return toast(T.fillDay(T.wd[i]));const prev=s.sched?.[i]||{};sched[i]={s:S,e:E};if(prev.section)sched[i].section=prev.section;if(S2){Object.assign(sched[i],{s2:S2,e2:E2});if(prev.section2)sched[i].section2=prev.section2}}}
+      const staffId=n?uid():s.id;const next={...s,name:nm,sched,earlyCount:q('#xe').checked};
+      if(ownerCanInvite){next.jobRole=q('#xjob').value;next.section=q('#xsection').value;}
+      if(!send){if(await save('staff',staffId,next)){toast(T.saved);close()}return}
+      if(!INVITATIONS_READY||!ownerCanInvite||!inviteDB||auth?.currentUser?.uid!==OWNER)return;
+      const p={name:nm,email:q('#xiemail').value,staffId,jobRole:next.jobRole,section:next.section,attendanceRole:q('#xattrole').value,stockRole:q('#xstockrole').value,restaurantId:q('#xrest').value,profile:next};
+      try{validateInvitation(p)}catch(e){return toast(tr('راجع الاسم والبريد والوظيفة والمطعم','Vérifiez les champs et le restaurant','Check the fields and restaurant'))}
+      if(!window.confirm(tr('إرسال دعوة لهذا البريد بالصلاحيات المختارة؟','Envoyer l’invitation à cette adresse avec les droits choisis ?','Send the invitation to this address with the selected permissions?')+'\n'+p.email+'\n'+p.attendanceRole+' / '+p.stockRole))return;
+      q('#inviteSend').disabled=true;q('#ok').disabled=true;
+      try{
+        const result=await inviteEmployee(p,{ownerAuth:auth,crypto:window.crypto,readProfile:async id=>{const d=await inviteDB.collection('dawam_staff').doc(id).get({source:'server'});return d.data()},ownsRestaurant:async(id,owner)=>(await inviteDB.collection('restaurants').doc(id).get({source:'server'})).data()?.ownerUid===owner,
+          newIsolatedAuth:async()=>{const app=firebase.initializeApp(window.FIREBASE_CONFIG,'dawam-invite-'+Date.now());const a=app.auth();await a.setPersistence(firebase.auth.Auth.Persistence.NONE);return{auth:a,dispose:()=>app.delete()}},
+          commit:async(v,u)=>{const b=inviteDB.batch();const {id,...safe}=v.profile;b.set(inviteDB.collection('dawam_staff').doc(v.staffId),{...safe,email:v.email,accountUid:u,accountStatus:'invited',inviteAttendanceRole:v.attendanceRole,inviteStockRole:v.stockRole,inviteRestaurantId:v.restaurantId});b.set(inviteDB.collection('dawam_access').doc(u),{role:v.attendanceRole,staffId:v.staffId});if(v.stockRole!=='none'){b.set(inviteDB.doc('mesAccess/'+u+'/restaurants/'+v.restaurantId),{role:v.stockRole,enabled:true,section:v.section});b.set(inviteDB.doc('restaurants/'+v.restaurantId+'/members/'+u),{name:v.name.slice(0,30),role:'staff',at:Date.now()});}await b.commit()}});
+        toast(result.emailSent?tr('تم إرسال الدعوة','Invitation envoyée','Invitation sent'):tr('الحساب جاهز، لكن إرسال الدعوة لم يتأكد.','Compte créé, envoi non confirmé.','Account created, email delivery not confirmed.'));close();
+      }catch(e){toast(tr('تعذر إنشاء الدعوة. راجع الحساب والصلاحيات.','Invitation impossible. Vérifiez le compte et les droits.','Invitation failed. Review account and access.'))}finally{if(q('#inviteSend'))q('#inviteSend').disabled=false;if(q('#ok'))q('#ok').disabled=false}
+    };q('#ok').onclick=()=>saveProfile(false);if(ownerCanInvite)q('#inviteSend').onclick=()=>saveProfile(true);
   });
 }
 function monthView(){
@@ -456,7 +530,7 @@ function setView(){
 function render(){
   admin=MODE==='admin';
   $('#mode').textContent=tr('دوام','Dawam','Dawam')+(admin?T.adm:'');document.title=admin?T.admApp:T.app;
-  $('#chip').textContent=T.here(staff.filter(s=>openOf(s.id)).length);
+  $('#chip').textContent=T.here(staff.filter(s=>openOf(s.id)||(scheduledOnly(s)&&automaticState(s).active)).length);
   const v=$('#view');
   if(!access||!filesReady){v.innerHTML=loginView();return}
   v.innerHTML=admin?adminView():meView();
@@ -513,7 +587,7 @@ render();
   const cfg=window.FIREBASE_CONFIG;
   try{
     if(!cfg||!cfg.apiKey||!window.firebase)throw Error('Firebase unavailable');
-    const attendanceApp=firebase.initializeApp(cfg,'dawam-attendance');const fs=attendanceApp.firestore();
+    const attendanceApp=firebase.initializeApp(cfg,'dawam-attendance');const fs=attendanceApp.firestore();inviteDB=fs;
     auth=attendanceApp.auth();await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
     // Retain any legacy unsynced local data for a separately reviewed migration. Never erase it.
     try{localStorage.removeItem('dawam-adm')}catch(e){}
